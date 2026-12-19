@@ -14,7 +14,10 @@ interface DataState {
   loading: boolean
   error: string
   refresh: () => Promise<void>
+  /** The main booking of a slot: the confirmed one, else the oldest tentative one. */
   find: (hallId: string, date: string, slot: Slot) => Booking | undefined
+  /** Every booking of a slot, confirmed first, then tentative ones oldest first. */
+  findAll: (hallId: string, date: string, slot: Slot) => Booking[]
 }
 
 const DataContext = createContext<DataState | null>(null)
@@ -48,16 +51,23 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   const index = useMemo(() => {
-    const m = new Map<string, Booking>()
-    for (const b of bookings) m.set(`${b.hallId}|${b.date}|${b.start}`, b)
+    const m = new Map<string, Booking[]>()
+    for (const b of bookings) {
+      const k = `${b.hallId}|${b.date}|${b.start}`
+      m.set(k, [...(m.get(k) ?? []), b])
+    }
+    for (const list of m.values()) {
+      list.sort((a, b) => (a.status === b.status ? (a.createdAt || '').localeCompare(b.createdAt || '') : a.status === 'confirmed' ? -1 : 1))
+    }
     return m
   }, [bookings])
 
-  const find = useCallback((hallId: string, date: string, slot: Slot) => index.get(`${hallId}|${date}|${slot.start}`), [index])
+  const findAll = useCallback((hallId: string, date: string, slot: Slot) => index.get(`${hallId}|${date}|${slot.start}`) ?? [], [index])
+  const find = useCallback((hallId: string, date: string, slot: Slot) => findAll(hallId, date, slot)[0], [findAll])
   const activeHalls = useMemo(() => halls.filter((h) => h.statusId !== '0'), [halls])
 
   return (
-    <DataContext.Provider value={{ halls, activeHalls, slots, bookings, loading, error, refresh, find }}>
+    <DataContext.Provider value={{ halls, activeHalls, slots, bookings, loading, error, refresh, find, findAll }}>
       {children}
     </DataContext.Provider>
   )

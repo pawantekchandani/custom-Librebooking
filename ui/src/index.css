@@ -212,7 +212,7 @@ textarea.input { height: 90px; padding: 12px 14px; resize: vertical; }
 .report-presets { display: flex; flex-wrap: wrap; gap: 8px; }
 .report-presets .btn.on { background: var(--maroon-600); color: #fff; border-color: var(--maroon-600); }
 .report-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
-.report-totals { margin-bottom: 16px; }
+.report-totals { margin-bottom: 16px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
 .report-totals .value { font-size: 30px; }
 .report-group { margin-bottom: 16px; }
 .report-group-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; padding: 14px 16px; border-bottom: 1px solid var(--border-strong); background: var(--cream); }
@@ -223,6 +223,9 @@ textarea.input { height: 90px; padding: 12px 14px; resize: vertical; }
 .report tr.clickable { cursor: pointer; }
 .report tr.clickable:hover td { background: var(--cream); }
 .report .sub { color: var(--text-3); font-size: 13px; }
+
+.slot-item { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; text-align: left; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); cursor: pointer; font: inherit; color: inherit; }
+.slot-item:hover { border-color: var(--border-strong); background: var(--cream); }
 
 /* ---------- API tokens ---------- */
 .mono, code, pre.code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }

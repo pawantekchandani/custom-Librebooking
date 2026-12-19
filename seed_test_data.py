@@ -5,8 +5,12 @@ Confirmed bookings get 1 to 3 dated advance payments; tentative bookings get non
 About a quarter of bookings also get an edit entry with a reason.
 Every test booking has the note "TEST DATA", so it is easy to find and remove.
 
-Run:  python3 seed_test_data.py [env file]          (default env file: admin.env)
-      python3 seed_test_data.py [env file] --reset  (first deletes all bookings in the 45 days)
+Every booking has a random booking amount. Some tentative slots get 2 or 3 tentative bookings,
+because many tentative bookings may share a slot (run allow_shared_slots.py once first).
+
+Run:  python3 seed_test_data.py [env file]               (default env file: admin.env)
+      python3 seed_test_data.py [env file] --reset-test  (first deletes the earlier TEST DATA bookings only)
+      python3 seed_test_data.py [env file] --reset       (first deletes ALL bookings in the 45 days)
 The env file needs LB_URL, LB_ADMIN_USER and LB_ADMIN_PASSWORD.
 """
 import json
@@ -73,8 +77,10 @@ start, end = today + timedelta(days=1), today + timedelta(days=DAYS)
 window = (f"?startDateTime={urllib.parse.quote(f'{start}T00:00:00{TZ}')}"
           f"&endDateTime={urllib.parse.quote(f'{end}T23:59:59{TZ}')}")
 
-if "--reset" in sys.argv:
+if "--reset" in sys.argv or "--reset-test" in sys.argv:
     old = call("GET", "/Reservations/" + window, auth=admin)["reservations"] or []
+    if "--reset-test" in sys.argv:
+        old = [r for r in old if "TEST DATA" in (r.get("description") or "")]
     for r in old:
         call("DELETE", f"/Reservations/{r['referenceNumber']}", auth=admin)
     print(f"Deleted {len(old)} bookings from {start} to {end}")
@@ -85,6 +91,46 @@ IST = timezone(timedelta(hours=5, minutes=30))
 def ist_start(iso: str) -> str:
     """API start time, e.g. 2026-12-20T04:30:00+0000, as 'YYYY-MM-DD HH:MM' in IST."""
     return datetime.strptime(iso, "%Y-%m-%dT%H:%M:%S%z").astimezone(IST).strftime("%Y-%m-%d %H:%M")
+
+
+def make_booking(hall_id, cap, day, d, s, e, confirmed):
+    creator = random.choice(CREATORS)
+    created_on = today - timedelta(days=random.randint(0, 20))
+    created = stamp(created_on, random.randint(10, 20), random.choice([0, 15, 30, 45]))
+    cust = f"{random.choice(FIRST)} {random.choice(LAST)}"
+    event = random.choice(EVENTS)
+    lines = [f"Customer: {cust}", f"Phone: 9{random.randint(100000000, 999999999)}",
+             f"Guests: {random.randint(max(20, cap // 4), cap)}", f"Event: {event}"]
+    payments = []
+    if confirmed:
+        for _ in range(random.choice([1, 1, 2, 2, 3])):
+            paid_on = created_on + timedelta(days=random.randint(0, (today - created_on).days))
+            payments.append((paid_on, random.choice(range(5000, 75001, 2500)), random.choice(CREATORS)))
+        payments.sort()
+    advance = sum(p[1] for p in payments)
+    # Booking amount: about 15% of confirmed bookings are fully paid; others still have money pending.
+    amount = advance if confirmed and random.random() < 0.15 else max(advance + 25000, random.choice(range(50000, 800001, 5000)))
+    lines.append(f"Amount: {amount}")
+    lines.append(f"Advance: {advance}")
+    if not confirmed:
+        lines.append(f"Hold until: {min(day, today + timedelta(days=random.randint(0, 3)))}")
+    lines.append("Notes: TEST DATA")
+    lines.append(f"Created: {created} | {name[creator]}")
+    lines += [f"Payment: {p[0]} | {p[1]} | {name[p[2]]}" for p in payments]
+    if random.random() < 0.25:
+        for _ in range(random.choice([1, 1, 2])):
+            edit_on = created_on + timedelta(days=random.randint(0, (today - created_on).days))
+            lines.append(f"Edit: {stamp(edit_on, random.randint(11, 21), random.choice([5, 20, 40]))} | "
+                         f"{name[random.choice(EDITORS)]} | {random.choice(REASONS)}")
+        made["edited"] += 1
+    call("POST", "/Reservations/", {
+        "resourceId": hall_id, "startDateTime": f"{day}T{s}:00{TZ}", "endDateTime": f"{day}T{e}:00{TZ}",
+        "title": f"{event} - {cust}", "description": "\n".join(lines),
+        "userId": int(users[creator]["id"]), "termsAccepted": True, "allowParticipation": False,
+    }, admin)
+    made["confirmed" if confirmed else "tentative"] += 1
+    made["payments"] += len(payments)
+    by_creator[creator] += 1
 
 
 taken = {(str(r["resourceId"]), ist_start(r["startDate"])) for r in call("GET", "/Reservations/" + window, auth=admin)["reservations"] or []}
@@ -99,39 +145,10 @@ for d in range(DAYS):
         for s, e in SLOTS:
             if random.random() > busy or (str(hall_id), f"{day} {s}") in taken:
                 continue
-            creator = random.choice(CREATORS)
-            created_on = today - timedelta(days=random.randint(0, 20))
-            created = stamp(created_on, random.randint(10, 20), random.choice([0, 15, 30, 45]))
             confirmed = random.random() < (0.75 if d < 15 else 0.55 if d < 30 else 0.4)
-            cust = f"{random.choice(FIRST)} {random.choice(LAST)}"
-            event = random.choice(EVENTS)
-            lines = [f"Customer: {cust}", f"Phone: 9{random.randint(100000000, 999999999)}",
-                     f"Guests: {random.randint(max(20, cap // 4), cap)}", f"Event: {event}"]
-            payments = []
-            if confirmed:
-                for _ in range(random.choice([1, 1, 2, 2, 3])):
-                    paid_on = created_on + timedelta(days=random.randint(0, (today - created_on).days))
-                    payments.append((paid_on, random.choice(range(5000, 75001, 2500)), random.choice(CREATORS)))
-                payments.sort()
-            lines.append(f"Advance: {sum(p[1] for p in payments)}")
-            if not confirmed:
-                lines.append(f"Hold until: {min(day, today + timedelta(days=random.randint(0, 3)))}")
-            lines.append("Notes: TEST DATA")
-            lines.append(f"Created: {created} | {name[creator]}")
-            lines += [f"Payment: {p[0]} | {p[1]} | {name[p[2]]}" for p in payments]
-            if random.random() < 0.25:
-                for _ in range(random.choice([1, 1, 2])):
-                    edit_on = created_on + timedelta(days=random.randint(0, (today - created_on).days))
-                    lines.append(f"Edit: {stamp(edit_on, random.randint(11, 21), random.choice([5, 20, 40]))} | "
-                                 f"{name[random.choice(EDITORS)]} | {random.choice(REASONS)}")
-                made["edited"] += 1
-            call("POST", "/Reservations/", {
-                "resourceId": hall_id, "startDateTime": f"{day}T{s}:00{TZ}", "endDateTime": f"{day}T{e}:00{TZ}",
-                "title": f"{event} - {cust}", "description": "\n".join(lines),
-                "userId": int(users[creator]["id"]), "termsAccepted": True, "allowParticipation": False,
-            }, admin)
-            made["confirmed" if confirmed else "tentative"] += 1
-            made["payments"] += len(payments)
-            by_creator[creator] += 1
+            # A tentative slot may get 1 to 3 tentative bookings; a confirmed slot gets one booking.
+            count = 1 if confirmed else random.choice([1, 1, 1, 2, 2, 3])
+            for n in range(count):
+                make_booking(hall_id, cap, day, d, s, e, confirmed and n == 0)
 
 print(f"{start} to {end}: {made} | created by {by_creator}")

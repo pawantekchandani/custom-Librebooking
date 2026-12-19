@@ -142,7 +142,7 @@ export function Report() {
         case 'day': add(d, fmtMedium(d), b); break
         case 'week': { const w = weekStart(d); add(w, `Week of ${fmtMedium(w)}`, b); break }
         case 'month': add(d.slice(0, 7), fmtMonth(d), b); break
-        case 'hall': add(b.hallName, b.hallName, b); break
+        case 'hall': add(String(halls.findIndex((h) => h.id === b.hallId) + 100), b.hallName, b); break // keep the hall order
         case 'slot': add(b.start, slotLabel(b.start), b); break
         case 'status': add(b.status, b.status === 'confirmed' ? 'Confirmed' : 'Tentative', b); break
         case 'event': add(b.event || '—', b.event || 'No event type', b); break
@@ -158,7 +158,7 @@ export function Report() {
     const keys = [...m.keys()].sort()
     return keys.map((k) => m.get(k)!)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, groupBy, f.basis, f.from, f.to, slots])
+  }, [shown, groupBy, f.basis, f.from, f.to, slots, halls])
 
   // Advance in a group: for "Advance received by", only that person's payments count.
   const advanceOf = (rows: Booking[], label: string) =>
@@ -172,6 +172,8 @@ export function Report() {
     tentative: shown.filter((b) => b.status === 'tentative').length,
     guests: shown.reduce((a, b) => a + b.guests, 0),
     advance: shown.reduce((a, b) => a + b.advance, 0),
+    pending: shown.reduce((a, b) => a + b.pending, 0),
+    tentativeBusiness: shown.filter((b) => b.status === 'tentative').reduce((a, b) => a + b.amount, 0),
     payments: shown.reduce((a, b) => a + b.payments.length, 0),
     edited: shown.filter((b) => b.edits.length > 0).length,
   }
@@ -246,6 +248,8 @@ export function Report() {
       <div className="grid-4 report-totals">
         <div className="stat"><div className="label">Bookings</div><div className="value">{totals.count}</div><div className="hint">{totals.confirmed} confirmed · {totals.tentative} tentative</div></div>
         <div className="stat"><div className="label">Advance received</div><div className="value">{fmtMoney(totals.advance)}</div><div className="hint">{totals.payments} payments</div></div>
+        <div className="stat"><div className="label">Pending payment</div><div className="value">{fmtMoney(totals.pending)}</div><div className="hint">still to receive on confirmed bookings</div></div>
+        <div className="stat"><div className="label">Tentative business</div><div className="value">{fmtMoney(totals.tentativeBusiness)}</div><div className="hint">quoted on {totals.tentative} tentative bookings</div></div>
         <div className="stat"><div className="label">Guests</div><div className="value">{totals.guests.toLocaleString('en-IN')}</div><div className="hint">across these bookings</div></div>
         <div className="stat"><div className="label">Edited</div><div className="value">{totals.edited}</div><div className="hint">bookings with a change</div></div>
       </div>
@@ -257,12 +261,13 @@ export function Report() {
               <h3>{g.label}</h3>
               <span className="muted">
                 {g.rows.length} bookings · {g.rows.filter((b) => b.status === 'confirmed').length} confirmed · {fmtMoney(advanceOf(g.rows, g.label))} advance
+                {groupBy !== 'paymentBy' && <> · {fmtMoney(g.rows.reduce((a, b) => a + b.pending, 0))} pending · {fmtMoney(g.rows.filter((b) => b.status === 'tentative').reduce((a, b) => a + b.amount, 0))} tentative business</>}
               </span>
             </div>
           )}
           <table className="report">
             <thead>
-              <tr><th>Date</th><th>Hall</th><th>Customer</th><th>Status</th><th>Advance</th><th>Created by</th><th>Last edit</th></tr>
+              <tr><th>Date</th><th>Hall</th><th>Customer</th><th>Status</th><th>Booking amount</th><th>Advance</th><th>Created by</th><th>Last edit</th></tr>
             </thead>
             <tbody>
               {g.rows.map((b) => {
@@ -273,6 +278,7 @@ export function Report() {
                     <td data-label="Hall">{b.hallName}</td>
                     <td data-label="Customer">{b.customer}<div className="sub">{b.event}{b.guests ? ` · ${b.guests} guests` : ''}</div></td>
                     <td data-label="Status"><StatusPill state={b.status} /></td>
+                    <td data-label="Booking amount">{b.amount ? fmtMoney(b.amount) : '—'}{b.pending > 0 && <div className="sub">Pending {fmtMoney(b.pending)}</div>}</td>
                     <td data-label="Advance">{b.advance ? fmtMoney(b.advance) : '—'}{b.payments.length > 1 && <div className="sub">{b.payments.length} payments</div>}</td>
                     <td data-label="Created by">{b.createdBy}{b.createdAt && <div className="sub">{fmtStamp(b.createdAt)}</div>}</td>
                     <td data-label="Last edit" className="wide">{last ? (<>{last.by}<div className="sub">{fmtStamp(last.at)} · {last.reason}</div>{b.edits.length > 1 && <div className="sub">{b.edits.length} edits</div>}</>) : '—'}</td>

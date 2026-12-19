@@ -37,6 +37,12 @@ class ReservationWriteWebService
             json_encode($request)
         );
 
+        $error = BaithakBookingRules::CheckCreate($request);
+        if ($error !== null) {
+            $this->server->WriteResponse(new FailedResponse([$error]), RestResponse::BAD_REQUEST_CODE);
+            return;
+        }
+
         $result = $this->controller->Create($request, $this->server->GetSession());
 
         if ($result->WasSuccessful()) {
@@ -81,6 +87,12 @@ class ReservationWriteWebService
         );
 
         $updateScope = $this->server->GetQueryString(WebServiceQueryStringKeys::UPDATE_SCOPE);
+        $error = BaithakBookingRules::CheckUpdate($this->server->GetSession(), (string)$referenceNumber, $request);
+        if ($error !== null) {
+            $this->server->WriteResponse(new FailedResponse([$error[1]]), $error[0]);
+            return;
+        }
+
         $result = $this->controller->Update($request, $this->server->GetSession(), $referenceNumber, $updateScope);
 
         if ($result->WasSuccessful()) {
@@ -192,6 +204,12 @@ class ReservationWriteWebService
         );
 
         $updateScope = $this->server->GetQueryString(WebServiceQueryStringKeys::UPDATE_SCOPE);
+        $error = BaithakBookingRules::CheckDelete($this->server->GetSession(), (string)$referenceNumber);
+        if ($error !== null) {
+            $this->server->WriteResponse(new FailedResponse([$error]), RestResponse::FORBIDDEN_CODE);
+            return;
+        }
+
         $result = $this->controller->Delete($this->server->GetSession(), $referenceNumber, $updateScope);
 
         if ($result->WasSuccessful()) {

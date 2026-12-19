@@ -22,6 +22,23 @@ const base = (horizontal = false, stacked = true): ChartOptions<'bar'> => ({
   },
 })
 
+/** Rupees in short Indian form for chart axes: 50K, 2.5L, 1.2Cr. */
+const short = (n: number) => (n >= 1e7 ? `${+(n / 1e7).toFixed(1)}Cr` : n >= 1e5 ? `${+(n / 1e5).toFixed(1)}L` : n >= 1e3 ? `${+(n / 1e3).toFixed(0)}K` : String(n))
+
+/** Chart options for rupee amounts. */
+const money = (horizontal = false): ChartOptions<'bar'> => {
+  const o = base(horizontal)
+  const axis = horizontal ? 'x' : 'y'
+  return {
+    ...o,
+    scales: { ...o.scales, [axis]: { ...o.scales![axis], ticks: { ...o.scales![axis]!.ticks, callback: (v: string | number) => '₹' + short(Number(v)) } } },
+    plugins: { ...o.plugins, tooltip: { ...o.plugins!.tooltip, callbacks: { label: (c) => `${c.dataset.label}: ${fmtMoney(Number(c.raw))}` } } },
+  }
+}
+
+const PENDING = '#c0392b'
+const TENT_BIZ = '#f0c25e'
+
 const bar = (label: string, data: number[], color: string) => ({
   label, data, backgroundColor: color, borderRadius: 6, maxBarThickness: 34, borderSkipped: false as const,
 })
@@ -35,7 +52,12 @@ export function Dashboard() {
   const conf = inRange.filter((b) => b.status === 'confirmed')
   const tent = inRange.filter((b) => b.status === 'tentative')
   const capacity = days * activeHalls.filter((h) => h.statusId === '1').length * slots.length
-  const filled = capacity ? Math.round((inRange.length / capacity) * 100) : 0
+  // A slot with several tentative bookings counts once.
+  const usedSlots = new Set(inRange.map((b) => `${b.hallId}|${b.date}|${b.start}`)).size
+  const filled = capacity ? Math.round((usedSlots / capacity) * 100) : 0
+  const pending = conf.reduce((a, b) => a + b.pending, 0)
+  const tentBusiness = tent.reduce((a, b) => a + b.amount, 0)
+  const moneyIn = (list: typeof inRange, pick: (b: (typeof inRange)[number]) => number) => list.reduce((a, b) => a + pick(b), 0)
   const advance = inRange.reduce((a, b) => a + b.advance, 0)
   const guests = conf.reduce((a, b) => a + b.guests, 0)
 
@@ -63,6 +85,36 @@ export function Dashboard() {
         <div className="stat"><div className="label">Confirmed</div><div className="value" style={{ color: 'var(--conf-fg)' }}>{conf.length}</div><div className="hint">{guests.toLocaleString('en-IN')} guests expected</div></div>
         <div className="stat"><div className="label">Tentative</div><div className="value" style={{ color: 'var(--tent-fg)' }}>{tent.length}</div><div className="hint">to follow up</div></div>
         <div className="stat"><div className="label">Advance received</div><div className="value" style={{ fontSize: 34 }}>{fmtMoney(advance)}</div><div className="hint">across all bookings</div></div>
+      </div>
+      <div className="grid-2" style={{ marginBottom: 22 }}>
+        <div className="stat"><div className="label">Pending payment</div><div className="value" style={{ fontSize: 34, color: PENDING }}>{fmtMoney(pending)}</div><div className="hint">still to receive on {conf.filter((b) => b.pending > 0).length} confirmed bookings</div></div>
+        <div className="stat"><div className="label">Tentative business</div><div className="value" style={{ fontSize: 34, color: 'var(--tent-fg)' }}>{fmtMoney(tentBusiness)}</div><div className="hint">quoted on {tent.length} tentative bookings</div></div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 18 }}>
+        <div className="row" style={{ marginBottom: 10 }}>
+          <h2>Money by week</h2>
+          <div className="legend">
+            <span className="pill confirmed"><span className="dot" />Advance received</span>
+            <span className="pill danger"><span className="dot" />Pending payment</span>
+            <span className="pill tentative"><span className="dot" />Tentative business</span>
+          </div>
+        </div>
+        <div style={{ position: 'relative', height: 300 }}>
+          <Bar
+            aria-label="Advance received, pending payment and tentative business per week"
+            role="img"
+            options={money()}
+            data={{
+              labels: weeks.map((w) => fmtShort(w < from ? from : w)),
+              datasets: [
+                bar('Advance received', weeks.map((w) => moneyIn(inRange.filter((b) => b.date >= w && b.date < addDays(w, 7)), (b) => b.advance)), CONF),
+                bar('Pending payment', weeks.map((w) => moneyIn(conf.filter((b) => b.date >= w && b.date < addDays(w, 7)), (b) => b.pending)), PENDING),
+                bar('Tentative business', weeks.map((w) => moneyIn(tent.filter((b) => b.date >= w && b.date < addDays(w, 7)), (b) => b.amount)), TENT_BIZ),
+              ],
+            }}
+          />
+        </div>
       </div>
 
       <div className="card" style={{ marginBottom: 18 }}>
@@ -103,6 +155,25 @@ export function Dashboard() {
           <div style={{ position: 'relative', height: 260 }}>
             <Bar aria-label="Bookings by weekday" role="img" options={base(false, false)} data={{ labels: dow, datasets: [bar('Bookings', byDow, MAROON)] }} />
           </div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 18 }}>
+        <h2 style={{ marginBottom: 10 }}>Money by hall</h2>
+        <div style={{ position: 'relative', height: 280 }}>
+          <Bar
+            aria-label="Advance received, pending payment and tentative business per hall"
+            role="img"
+            options={money(true)}
+            data={{
+              labels: activeHalls.map((h) => h.name),
+              datasets: [
+                bar('Advance received', activeHalls.map((h) => moneyIn(inRange.filter((b) => b.hallId === h.id), (b) => b.advance)), CONF),
+                bar('Pending payment', activeHalls.map((h) => moneyIn(conf.filter((b) => b.hallId === h.id), (b) => b.pending)), PENDING),
+                bar('Tentative business', activeHalls.map((h) => moneyIn(tent.filter((b) => b.hallId === h.id), (b) => b.amount)), TENT_BIZ),
+              ],
+            }}
+          />
         </div>
       </div>
     </>

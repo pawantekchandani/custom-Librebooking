@@ -5,6 +5,11 @@ const SESSION_KEY = 'baithak.session'
 export const TZ = 'Asia/Kolkata'
 export const TZ_OFFSET = '+0530'
 export const SCHEDULE_ID = 1
+/** How many bookings (all but one tentative) one hall slot can hold. */
+export const SLOT_LIMIT = 20
+/** Order in which halls are shown on every page. The API does not return LibreBooking's own sort order. Other halls follow, by name. */
+export const HALL_ORDER = ['Baithak', 'Silver', 'Diamond', 'Cuba', 'Outdoor']
+const hallRank = (name: string) => (HALL_ORDER.includes(name) ? HALL_ORDER.indexOf(name) : HALL_ORDER.length)
 
 export type Role = 'staff' | 'manager' | 'owner' | 'admin'
 
@@ -140,7 +145,7 @@ interface RawResource {
 export async function getHalls(): Promise<Hall[]> {
   const data = await request<{ resources: RawResource[] | null }>('GET', '/Resources/')
   return (data.resources ?? [])
-    .sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))
+    .sort((a, b) => hallRank(a.name) - hallRank(b.name) || a.name.localeCompare(b.name))
     .map((r) => ({
       id: String(r.resourceId),
       name: r.name,
@@ -153,6 +158,8 @@ export async function getHalls(): Promise<Hall[]> {
 // LibreBooking 8 needs the whole resource on update, so read it first and change only our fields.
 export async function saveHall(hall: { id?: string; name: string; capacity: number; statusId: string }) {
   const base = hall.id ? await request<Record<string, unknown>>('GET', `/Resources/${hall.id}`) : {}
+  // LibreBooking's own screens use this sort order; this app uses HALL_ORDER.
+  const sortOrder = hallRank(hall.name) + 1
   const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
   const body = {
     name: hall.name,
@@ -161,11 +168,11 @@ export async function saveHall(hall: { id?: string; name: string; capacity: numb
     notes: str(base.notes),
     description: `Capacity ${hall.capacity} guests`,
     maxParticipants: hall.capacity,
-    requiresApproval: true,
+    requiresApproval: false,
     allowMultiday: false,
     scheduleId: SCHEDULE_ID,
     autoAssignPermissions: true,
-    sortOrder: Number(base.sortOrder ?? 99),
+    sortOrder,
     statusId: Number(hall.statusId),
     statusReasonId: null,
     minLength: '',
@@ -180,7 +187,8 @@ export async function saveHall(hall: { id?: string; name: string; capacity: numb
     requiresCheckIn: false,
     creditsPerSlot: 0,
     peakCreditsPerSlot: 0,
-    maxConcurrentReservations: 1,
+    // Many tentative bookings may share a slot; the server allows only one confirmed booking per slot.
+    maxConcurrentReservations: SLOT_LIMIT,
     bufferTime: '',
     groupIds: [],
     icsUrl: '',
@@ -242,8 +250,10 @@ export interface Booking {
   phone: string
   guests: number
   event: string
+  amount: number // booking amount agreed or quoted with the customer, 0 when not entered
   payments: Payment[]
   advance: number // total of payments
+  pending: number // confirmed bookings only: booking amount not yet received
   holdUntil: string // YYYY-MM-DD or ''
   notes: string
   bookedBy: string // LibreBooking owner of the reservation
@@ -273,6 +283,7 @@ export interface BookingDetails {
   phone: string
   guests: number
   event: string
+  amount: number
   payments: Payment[]
   holdUntil: string
   notes: string
@@ -312,11 +323,13 @@ export function buildDescription(d: BookingDetails): string {
     `Phone: ${d.phone}`,
     `Guests: ${d.guests}`,
     `Event: ${oneLine(d.event)}`,
-    `Advance: ${total}`,
   ]
+  if (d.amount > 0) lines.push(`Amount: ${d.amount}`)
+  lines.push(`Advance: ${total}`)
   if (d.holdUntil) lines.push(`Hold until: ${d.holdUntil}`)
   if (d.notes.trim()) lines.push(`Notes: ${oneLine(d.notes)}`)
-  if (d.createdBy) lines.push(`Created: ${d.createdAt} | ${oneLine(d.createdBy)}`)
+  // Older bookings have no Created line; their creator comes from LibreBooking and is not written here.
+  if (d.createdBy && d.createdAt) lines.push(`Created: ${d.createdAt} | ${oneLine(d.createdBy)}`)
   for (const p of d.payments) lines.push(`Payment: ${p.date} | ${p.amount} | ${oneLine(p.by)}`)
   for (const e of d.edits) lines.push(`Edit: ${e.at} | ${oneLine(e.by)} | ${oneLine(e.reason)}`)
   return lines.join('\n')
@@ -340,6 +353,7 @@ function toBooking(r: RawReservation): Booking {
   const legacy = Number(d['Advance'] ?? 0)
   const payments = listed.length ? listed : legacy > 0 ? [{ date: '', amount: legacy, by: '' }] : []
   const advance = payments.reduce((a, p) => a + p.amount, 0)
+  const amount = Number(d['Amount'] ?? 0) || 0
   return {
     ref: r.referenceNumber,
     hallId: String(r.resourceId),
@@ -354,8 +368,10 @@ function toBooking(r: RawReservation): Booking {
     phone: d['Phone'] ?? '',
     guests: Number(d['Guests'] ?? 0),
     event: d['Event'] ?? '',
+    amount,
     payments,
     advance,
+    pending: advance > 0 ? Math.max(amount - advance, 0) : 0,
     holdUntil: d['Hold until'] ?? '',
     notes: d['Notes'] ?? '',
     bookedBy,
@@ -384,6 +400,7 @@ export interface NewBooking {
   phone: string
   guests: number
   event: string
+  amount: number
   payments: Payment[]
   holdUntil: string
   notes: string
@@ -426,7 +443,7 @@ export async function saveBooking(b: Booking, place: Placement, details: Booking
 
 const placementOf = (b: Booking): Placement => ({ hallId: b.hallId, date: b.date, start: b.start, end: b.end })
 export const detailsOf = (b: Booking): BookingDetails => ({
-  customer: b.customer, phone: b.phone, guests: b.guests, event: b.event, payments: b.payments,
+  customer: b.customer, phone: b.phone, guests: b.guests, event: b.event, amount: b.amount, payments: b.payments,
   holdUntil: b.holdUntil, notes: b.notes, createdBy: b.createdBy, createdAt: b.createdAt, edits: b.edits,
 })
 

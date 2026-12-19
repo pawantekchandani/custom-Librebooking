@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useState, type FormEvent, type ReactNode } from 'react'
 import { addPayment, createBooking, deleteBooking, detailsOf, editBooking, type Booking, type Hall, type Payment, type Slot } from '../api'
-import { canApprove, canEdit, useSession } from '../auth'
+import { canApprove, canEdit, isAdmin, useSession } from '../auth'
 import { useData } from '../data'
 import { addDays, fmtLong, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
 import { Modal, StatusPill, holdState, useToast } from './ui'
@@ -15,11 +15,17 @@ type Open =
   | { kind: 'new'; hall: Hall; date: string; slot: Slot; guests?: number }
   | { kind: 'view'; booking: Booking }
   | { kind: 'edit'; booking: Booking }
+  | { kind: 'slot'; hall: Hall; date: string; slot: Slot; guests?: number }
   | null
 
-const Ctx = createContext<{ openNew: (hall: Hall, date: string, slot: Slot, guests?: number) => void; openView: (b: Booking) => void }>({
+const Ctx = createContext<{
+  openNew: (hall: Hall, date: string, slot: Slot, guests?: number) => void
+  openView: (b: Booking) => void
+  openSlot: (hall: Hall, date: string, slot: Slot, guests?: number) => void
+}>({
   openNew: () => {},
   openView: () => {},
+  openSlot: () => {},
 })
 
 export function BookingDialogsProvider({ children }: { children: ReactNode }) {
@@ -27,13 +33,15 @@ export function BookingDialogsProvider({ children }: { children: ReactNode }) {
   const openNew = useCallback((hall: Hall, date: string, slot: Slot, guests?: number) => setOpen({ kind: 'new', hall, date, slot, guests }), [])
   const openView = useCallback((booking: Booking) => setOpen({ kind: 'view', booking }), [])
   const openEdit = useCallback((booking: Booking) => setOpen({ kind: 'edit', booking }), [])
+  const openSlot = useCallback((hall: Hall, date: string, slot: Slot, guests?: number) => setOpen({ kind: 'slot', hall, date, slot, guests }), [])
   const close = useCallback(() => setOpen(null), [])
   return (
-    <Ctx.Provider value={{ openNew, openView }}>
+    <Ctx.Provider value={{ openNew, openView, openSlot }}>
       {children}
       {open?.kind === 'new' && <NewBookingDialog {...open} onClose={close} />}
       {open?.kind === 'view' && <BookingDetailDialog booking={open.booking} onClose={close} onEdit={openEdit} />}
       {open?.kind === 'edit' && <EditBookingDialog booking={open.booking} onClose={close} />}
+      {open?.kind === 'slot' && <SlotDialog {...open} onClose={close} onView={openView} onNew={openNew} />}
     </Ctx.Provider>
   )
 }
@@ -62,14 +70,28 @@ function toPayments(rows: PayRow[]): Payment[] | string {
   return out
 }
 
-function PaymentRows({ rows, setRows, by }: { rows: PayRow[]; setRows: (r: PayRow[]) => void; by: string }) {
+/** Booking amount as typed: a whole number of rupees, or 0 when empty or wrong. */
+const amountOf = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v) : 0)
+
+/** Checks the booking amount against the advance total. Returns an error text or ''. */
+function amountError(amountText: string, advance: number): string {
+  const amount = amountOf(amountText)
+  if (amount <= 0) return 'Enter the booking amount (the full price agreed or quoted).'
+  if (advance > amount) return 'The advance received is more than the booking amount.'
+  return ''
+}
+
+function PaymentRows({ rows, setRows, by, amount }: { rows: PayRow[]; setRows: (r: PayRow[]) => void; by: string; amount: number }) {
   const update = (i: number, k: 'amount' | 'date', v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: k === 'amount' ? v.replace(/\D/g, '') : v } : r)))
   const total = rowsTotal(rows)
   return (
     <div className="pay-rows">
       <div className="pay-head">
         <label>Advance received</label>
-        <span className="muted">Total <b className={total > 0 ? 'pos' : ''}>{fmtMoney(total)}</b></span>
+        <span className="muted">
+          Total <b className={total > 0 ? 'pos' : ''}>{fmtMoney(total)}</b>
+          {amount > 0 && total > 0 && <> · Pending <b>{fmtMoney(Math.max(amount - total, 0))}</b></>}
+        </span>
       </div>
       {rows.map((r, i) => (
         <div className="pay-row" key={i}>
@@ -87,11 +109,12 @@ function PaymentRows({ rows, setRows, by }: { rows: PayRow[]; setRows: (r: PayRo
 
 function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: { hall: Hall; date: string; slot: Slot; guests?: number; onClose: () => void }) {
   const session = useSession()
-  const { refresh } = useData()
+  const { refresh, findAll } = useData()
   const toast = useToast()
+  const others = findAll(hall.id, date, slot)
   const defaultHold = [addDays(today(), HOLD_DAYS), date].sort()[0]
   const [f, setF] = useState({
-    customer: '', phone: '', guests: initialGuests ? String(initialGuests) : '', event: EVENT_TYPES[0], holdUntil: defaultHold, notes: '',
+    customer: '', phone: '', guests: initialGuests ? String(initialGuests) : '', event: EVENT_TYPES[0], amount: '', holdUntil: defaultHold, notes: '',
   })
   const [rows, setRows] = useState<PayRow[]>([emptyRow(session.name)])
   const [err, setErr] = useState('')
@@ -108,11 +131,13 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     if (guests > hall.capacity) return setErr(`${hall.name} holds up to ${hall.capacity} guests.`)
     const payments = toPayments(rows)
     if (typeof payments === 'string') return setErr(payments)
+    const bad = amountError(f.amount, rowsTotal(rows))
+    if (bad) return setErr(bad)
     setBusy(true)
     try {
       await createBooking({
         hallId: hall.id, date, slot, customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10),
-        guests, event: f.event, payments, holdUntil: f.holdUntil, notes: f.notes.trim(),
+        guests, event: f.event, amount: amountOf(f.amount), payments, holdUntil: f.holdUntil, notes: f.notes.trim(),
       }, session)
       await refresh()
       toast(payments.length ? 'Booking confirmed. Advance recorded.' : 'Saved as tentative. Record the advance to confirm it.')
@@ -143,10 +168,12 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
           <div className="field"><label htmlFor="p">Mobile number</label><input id="p" className="input" value={f.phone} onChange={set('phone')} placeholder="98765 43210" inputMode="tel" /></div>
           <div className="field"><label htmlFor="g">Guests (max {hall.capacity})</label><input id="g" className="input" value={f.guests} onChange={set('guests')} inputMode="numeric" placeholder="150" /></div>
           <div className="field"><label htmlFor="e">Event</label><select id="e" className="input" value={f.event} onChange={set('event')}>{EVENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div>
+          <div className="field"><label htmlFor="am">Booking amount (₹)</label><input id="am" className="input" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" placeholder="250000" /></div>
           <div className="field"><label htmlFor="h">Hold until (if no advance)</label><input id="h" className="input" type="date" value={f.holdUntil} min={today()} max={date} onChange={set('holdUntil')} /></div>
         </div>
-        <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} />
+        <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount)} />
         <div className="field"><label htmlFor="n">Notes</label><textarea id="n" className="input" value={f.notes} onChange={set('notes')} placeholder="Decoration, menu, special requests" /></div>
+        {others.length > 0 && <p className="pill tentative" style={{ alignSelf: 'flex-start' }}>This slot already has {others.length} tentative {others.length === 1 ? 'booking' : 'bookings'}. Yours will be one more.</p>}
         <p className="muted">No advance: the booking is tentative. With an advance: it is confirmed.</p>
         {err && <p className="error-text" role="alert">{err}</p>}
       </form>
@@ -167,7 +194,8 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
   const hold = holdState(b)
   const approver = canApprove(session.role)
   const own = b.bookedById === session.userId
-  const mayDelete = approver || (b.status === 'tentative' && own)
+  // Only admin and owners cancel a confirmed booking. A tentative hold can be released by managers or by its creator.
+  const mayDelete = b.status === 'confirmed' ? isAdmin(session.role) : approver || own
   const mayPay = approver || own
   const mayEdit = canEdit(session.role)
 
@@ -179,6 +207,7 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
       if (typeof p === 'string') return setErr(p)
       if (!p.length) return setErr('Enter the advance amount received.')
       payment = p[0]
+      if (b.amount > 0 && b.advance + payment.amount > b.amount) return setErr(`The advance would be more than the booking amount of ${fmtMoney(b.amount)}.`)
     }
     setBusy(true)
     try {
@@ -227,12 +256,14 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
         <dt>Mobile</dt><dd>{b.phone ? <a href={`tel:${b.phone}`}>{b.phone}</a> : '—'}</dd>
         <dt>Event</dt><dd>{b.event || '—'}</dd>
         <dt>Guests</dt><dd>{b.guests || '—'}</dd>
+        <dt>Booking amount</dt><dd>{b.amount ? fmtMoney(b.amount) : 'Not entered'}</dd>
+        {b.status === 'confirmed' && b.amount > 0 && (<><dt>Pending payment</dt><dd><b>{fmtMoney(b.pending)}</b></dd></>)}
         <dt>Created by</dt><dd>{b.createdBy}{b.createdAt && <span className="muted"> · {fmtStamp(b.createdAt)}</span>}</dd>
         {b.notes && (<><dt>Notes</dt><dd>{b.notes}</dd></>)}
       </dl>
 
       <section className="detail-block">
-        <div className="pay-head"><h3>Advance payments</h3><span className="muted">Total <b className={b.advance > 0 ? 'pos' : ''}>{fmtMoney(b.advance)}</b></span></div>
+        <div className="pay-head"><h3>Advance payments</h3><span className="muted">Total <b className={b.advance > 0 ? 'pos' : ''}>{fmtMoney(b.advance)}</b>{b.amount > 0 && b.advance > 0 && <> · Pending <b>{fmtMoney(b.pending)}</b></>}</span></div>
         {b.payments.length === 0 && <p className="muted">No advance yet. The booking stays tentative until one is recorded.</p>}
         {b.payments.map((p, i) => (
           <div className="log-row" key={i}>
@@ -271,7 +302,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
   const { activeHalls, halls, slots, refresh } = useData()
   const toast = useToast()
   const [f, setF] = useState({
-    hallId: b.hallId, date: b.date, start: b.start, customer: b.customer, phone: b.phone, guests: String(b.guests || ''),
+    hallId: b.hallId, date: b.date, start: b.start, customer: b.customer, phone: b.phone, guests: String(b.guests || ''), amount: b.amount ? String(b.amount) : '',
     event: b.event, holdUntil: b.holdUntil, notes: b.notes, reason: '',
   })
   const [rows, setRows] = useState<PayRow[]>(b.payments.length ? rowsOf(b.payments) : [emptyRow(session.name)])
@@ -294,13 +325,15 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
     if (guests > hall.capacity) return setErr(`${hall.name} holds up to ${hall.capacity} guests.`)
     const payments = toPayments(rows)
     if (typeof payments === 'string') return setErr(payments)
+    const bad = amountError(f.amount, rowsTotal(rows))
+    if (bad) return setErr(bad)
     if (f.reason.trim().length < 5) return setErr('Write the reason for this edit.')
     setBusy(true)
     try {
       await editBooking(
         b,
         { hallId: hall.id, date: f.date, start: slot.start, end: slot.end },
-        { ...detailsOf(b), customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10), guests, event: f.event, payments, holdUntil: f.holdUntil, notes: f.notes.trim() },
+        { ...detailsOf(b), customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10), guests, event: f.event, amount: amountOf(f.amount), payments, holdUntil: f.holdUntil, notes: f.notes.trim() },
         session.name,
         f.reason.trim(),
       )
@@ -334,13 +367,56 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
           <div className="field"><label htmlFor="ec">Customer name</label><input id="ec" className="input" value={f.customer} onChange={set('customer')} /></div>
           <div className="field"><label htmlFor="ep">Mobile number</label><input id="ep" className="input" value={f.phone} onChange={set('phone')} inputMode="tel" /></div>
           <div className="field"><label htmlFor="eg">Guests{hall ? ` (max ${hall.capacity})` : ''}</label><input id="eg" className="input" value={f.guests} onChange={set('guests')} inputMode="numeric" /></div>
+          <div className="field"><label htmlFor="eam">Booking amount (₹)</label><input id="eam" className="input" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" /></div>
           <div className="field"><label htmlFor="eo">Hold until (if no advance)</label><input id="eo" className="input" type="date" value={f.holdUntil} onChange={set('holdUntil')} /></div>
         </div>
-        <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} />
+        <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount)} />
         <div className="field"><label htmlFor="en">Notes</label><textarea id="en" className="input" value={f.notes} onChange={set('notes')} /></div>
         <div className="field"><label htmlFor="er">Reason for this edit (everyone can see it)</label><textarea id="er" className="input" value={f.reason} onChange={set('reason')} placeholder="Customer moved the event to the next day" /></div>
         {err && <p className="error-text" role="alert">{err}</p>}
       </form>
+    </Modal>
+  )
+}
+
+// ---------- All bookings of one slot ----------
+
+/** Lists every booking of a hall slot. Another tentative booking can be added while none is confirmed. */
+function SlotDialog({ hall, date, slot, guests, onClose, onView, onNew }: {
+  hall: Hall; date: string; slot: Slot; guests?: number; onClose: () => void
+  onView: (b: Booking) => void; onNew: (hall: Hall, date: string, slot: Slot, guests?: number) => void
+}) {
+  const { findAll } = useData()
+  const list = findAll(hall.id, date, slot)
+  const confirmed = list.some((b) => b.status === 'confirmed')
+  const canAdd = !confirmed && date >= today() && hall.statusId === '1'
+  return (
+    <Modal
+      title={`${hall.name} · ${slot.label}`}
+      subtitle={`${fmtLong(date)} · ${fmtTime(slot.start)} – ${fmtTime(slot.end)}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>Close</button>
+          {canAdd && <button className="btn primary" onClick={() => onNew(hall, date, slot, guests)}>Add another tentative booking</button>}
+        </>
+      }
+    >
+      <p className="muted">
+        {confirmed
+          ? 'This slot is confirmed. Release the other holds below, if any.'
+          : `${list.length} tentative ${list.length === 1 ? 'booking' : 'bookings'}. The first customer to pay the advance gets the slot.`}
+      </p>
+      {list.map((b) => (
+        <button key={b.ref} className="slot-item" onClick={() => onView(b)}>
+          <span className="row" style={{ justifyContent: 'space-between', width: '100%' }}>
+            <b>{b.customer}</b>
+            <StatusPill state={b.status} />
+          </span>
+          <span className="muted">{b.event} · {b.guests} guests · {b.amount ? fmtMoney(b.amount) : 'amount not entered'}</span>
+          <span className="muted">Created by {b.createdBy}{b.createdAt ? ` · ${fmtStamp(b.createdAt)}` : ''}</span>
+        </button>
+      ))}
     </Modal>
   )
 }
