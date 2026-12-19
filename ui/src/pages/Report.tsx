@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import type { Booking } from '../api'
+import { useEffect, useMemo, useState } from 'react'
+import { getBookings, type Booking } from '../api'
 import { useBookingDialogs } from '../components/BookingDialogs'
 import { StatusPill } from '../components/ui'
 import { useData, WINDOW_DAYS } from '../data'
@@ -61,6 +61,30 @@ function datesOf(b: Booking, basis: DateBasis): string[] {
   return b.payments.map((p) => p.date).filter(Boolean)
 }
 
+// Search looks at every booking, past and future, from this date to 3 years ahead.
+const SEARCH_FROM = '2020-01-01'
+
+/** All the text of a booking that search looks at. */
+function searchText(b: Booking): string {
+  return [
+    b.customer, b.phone, b.title, b.event, b.notes, b.hallName, b.createdBy, b.ref,
+    ...b.payments.map((p) => p.by), ...b.edits.flatMap((e) => [e.by, e.reason]),
+  ].join(' ').toLowerCase()
+}
+
+/**
+ * True when every word of the search is in the booking, in any order. A search that is only a number
+ * (spaces and dashes allowed) is matched against the mobile number without its spaces.
+ */
+function matches(b: Booking, query: string): boolean {
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  const digits = q.replace(/[\s+-]/g, '')
+  if (/^\d{3,}$/.test(digits) && b.phone.replace(/\D/g, '').includes(digits)) return true
+  const text = searchText(b)
+  return q.split(/\s+/).every((w) => text.includes(w))
+}
+
 export function Report() {
   const { bookings, halls, slots, loading } = useData()
   const { openView } = useBookingDialogs()
@@ -74,10 +98,23 @@ export function Report() {
   const receivers = useMemo(() => [...new Set(bookings.flatMap((b) => b.payments.map((p) => p.by)).filter(Boolean))].sort(), [bookings])
   const events = useMemo(() => [...new Set(bookings.map((b) => b.event).filter(Boolean))].sort(), [bookings])
 
+  // While searching, the date range is ignored and all bookings are searched.
+  const searching = f.search.trim().length > 0
+  const [allBookings, setAllBookings] = useState<Booking[] | null>(null)
+  const [searchErr, setSearchErr] = useState('')
+  useEffect(() => {
+    if (!searching) return
+    let live = true
+    getBookings(SEARCH_FROM, addDays(today(), 3 * 365)).then(
+      (all) => { if (live) { setAllBookings(all); setSearchErr('') } },
+      (e) => { if (live) setSearchErr((e as Error).message) },
+    )
+    return () => { live = false }
+  }, [searching, bookings])
+
   const shown = useMemo(() => {
-    const q = f.search.trim().toLowerCase()
-    return bookings
-      .filter((b) => datesOf(b, f.basis).some((d) => d >= f.from && d <= f.to))
+    return (searching ? allBookings ?? bookings : bookings)
+      .filter((b) => searching || datesOf(b, f.basis).some((d) => d >= f.from && d <= f.to))
       .filter((b) => !f.hall || b.hallId === f.hall)
       .filter((b) => !f.slot || b.start === f.slot)
       .filter((b) => !f.status || b.status === f.status)
@@ -85,9 +122,9 @@ export function Report() {
       .filter((b) => !f.createdBy || b.createdBy === f.createdBy)
       .filter((b) => !f.edited || (f.edited === 'yes' ? b.edits.length > 0 : b.edits.length === 0))
       .filter((b) => !f.payment || (f.payment === 'none' ? b.payments.length === 0 : f.payment === 'many' ? b.payments.length > 1 : b.payments.some((p) => p.by === f.payment)))
-      .filter((b) => !q || `${b.customer} ${b.phone} ${b.event} ${b.notes}`.toLowerCase().includes(q))
+      .filter((b) => matches(b, f.search))
       .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start) || a.hallName.localeCompare(b.hallName))
-  }, [bookings, f])
+  }, [bookings, allBookings, searching, f])
 
   const slotLabel = (start: string) => slots.find((s) => s.start === start)?.label ?? fmtTime(start)
 
@@ -158,7 +195,18 @@ export function Report() {
         </div>
       </div>
 
-      <div className="card report-filters">
+      <div className="card report-search">
+        <label htmlFor="rf-search">Search all bookings, any date</label>
+        <input id="rf-search" className="input" type="search" value={f.search} onChange={(e) => set('search', e.target.value)} placeholder="Customer name, mobile number, or any word from the details" />
+        {searching && (
+          <p className="muted">
+            {allBookings === null && !searchErr ? 'Searching all dates…' : `${shown.length} ${shown.length === 1 ? 'booking' : 'bookings'} found across all dates. The other filters below still apply.`}
+          </p>
+        )}
+        {searchErr && <p className="error-text" role="alert">{searchErr}</p>}
+      </div>
+
+      <div className={`card report-filters${searching ? ' dates-off' : ''}`}>
         <div className="report-presets">
           {PRESETS.map((p) => {
             const [a, b] = p.range()
@@ -189,7 +237,6 @@ export function Report() {
               {GROUPS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
             </select>
           </div>
-          <div className="field"><label htmlFor="rf-search">Search</label><input id="rf-search" className="input" value={f.search} onChange={(e) => set('search', e.target.value)} placeholder="Customer, mobile, notes" /></div>
         </div>
         <div className="row">
           <button className="btn small" onClick={() => { setF(blank()); setGroupBy('none') }}>Clear filters</button>
@@ -222,7 +269,7 @@ export function Report() {
                 const last = b.edits[b.edits.length - 1]
                 return (
                   <tr key={b.ref} className="clickable" onClick={() => openView(b)}>
-                    <td data-label="Date">{fmtMedium(b.date)}<div className="sub">{slotLabel(b.start)} · {fmtTime(b.start)} – {fmtTime(b.end)}</div></td>
+                    <td data-label="Date">{fmtMedium(b.date)}{b.date.slice(0, 4) !== today().slice(0, 4) && ` ${b.date.slice(0, 4)}`}<div className="sub">{slotLabel(b.start)} · {fmtTime(b.start)} – {fmtTime(b.end)}</div></td>
                     <td data-label="Hall">{b.hallName}</td>
                     <td data-label="Customer">{b.customer}<div className="sub">{b.event}{b.guests ? ` · ${b.guests} guests` : ''}</div></td>
                     <td data-label="Status"><StatusPill state={b.status} /></td>

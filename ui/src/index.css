@@ -204,6 +204,10 @@ textarea.input { height: 90px; padding: 12px 14px; resize: vertical; }
 .log-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; font-size: 16px; padding: 6px 0; border-bottom: 1px dashed var(--border); }
 .log-row:last-child { border-bottom: 0; }
 .log-row.edit { grid-template-columns: 1fr; gap: 2px; }
+.report-search { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.report-search label { font-weight: 500; }
+.report-search .input { font-size: 18px; height: 52px; }
+.report-filters.dates-off .report-presets, .report-filters.dates-off .field:has(#rf-basis), .report-filters.dates-off .field:has(#rf-from), .report-filters.dates-off .field:has(#rf-to) { display: none; }
 .report-filters { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
 .report-presets { display: flex; flex-wrap: wrap; gap: 8px; }
 .report-presets .btn.on { background: var(--maroon-600); color: #fff; border-color: var(--maroon-600); }
