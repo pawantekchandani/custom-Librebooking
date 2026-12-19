@@ -11,6 +11,21 @@ const LABEL: Record<CellState, string> = {
   closed: 'Closed',
 }
 
+/** Name for a slot that holds more than one booking: 2 = Double booked, 3 = Triple booked. */
+export function multiLabel(count: number) {
+  return count === 2 ? 'Double booked' : count === 3 ? 'Triple booked' : `${count}× booked`
+}
+
+/** A big red warning box. */
+export function BigAlert({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="big-alert" role="alert">
+      <b>⚠ {title}</b>
+      {children}
+    </div>
+  )
+}
+
 export function StatusPill({ state, children }: { state: CellState; children?: ReactNode }) {
   return (
     <span className={`pill ${state}`}>

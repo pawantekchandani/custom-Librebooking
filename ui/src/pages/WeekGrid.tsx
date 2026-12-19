@@ -1,6 +1,6 @@
 import type React from 'react'
 import { Fragment, useState } from 'react'
-import { DatePager, Legend } from '../components/ui'
+import { DatePager, Legend, multiLabel } from '../components/ui'
 import { useData } from '../data'
 import { addDays, fmtShort, fmtWeekday, today } from '../dates'
 import { useCell, useOpenCell } from './shared'
@@ -46,7 +46,7 @@ export function WeekGrid() {
                     const c = cellOf(h, d, s)
                     return (
                       <button key={h.id} className={`cell ${c.state}`} onClick={() => open(c, h, d, s)} disabled={c.state === 'closed'} title={c.booking ? `${c.booking.title} · ${c.booking.guests} guests` : undefined}>
-                        {c.booking ? (<><b>{c.state === 'tentative' ? (c.count > 1 ? `Tentative ×${c.count}` : 'Tentative') : 'Confirmed'}</b>{c.booking.event || c.booking.title}</>) : c.state === 'free' ? 'Free' : '—'}
+                        {c.booking ? (<><b>{c.state === 'tentative' ? 'Tentative' : 'Confirmed'}</b>{c.count > 1 && <span className="multi-badge">⚠ {multiLabel(c.count)}</span>}{c.booking.event || c.booking.title}</>) : c.state === 'free' ? 'Free' : '—'}
                       </button>
                     )
                   })}

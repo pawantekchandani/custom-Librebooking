@@ -1,6 +1,6 @@
 import type { Booking, Hall, Slot } from '../api'
 import { useBookingDialogs } from '../components/BookingDialogs'
-import { holdState, type CellState } from '../components/ui'
+import { holdState, multiLabel, type CellState } from '../components/ui'
 import { useData } from '../data'
 import { fmtMedium, fmtTime, today } from '../dates'
 
@@ -40,6 +40,7 @@ export function SlotTile({ hall, date, slot, guests }: { hall: Hall; date: strin
   return (
     <button className={`tile ${cell.state}`} onClick={() => open(cell, hall, date, slot, guests)} disabled={cell.state === 'closed'}>
       <span className="t-top">{slot.label} · {fmtTime(slot.start)} – {fmtTime(slot.end)}</span>
+      {cell.count > 1 && <span className="multi-badge">⚠ {multiLabel(cell.count)}</span>}
       {b ? (
         <>
           <span className="t-main">{cell.state === 'tentative' && cell.count > 1 ? `${cell.count} tentative bookings` : b.event || b.title}</span>

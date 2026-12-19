@@ -3,7 +3,7 @@ import { addPayment, createBooking, deleteBooking, detailsOf, editBooking, type 
 import { canApprove, canEdit, useSession } from '../auth'
 import { useData } from '../data'
 import { addDays, fmtLong, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
-import { Modal, StatusPill, holdState, useToast } from './ui'
+import { BigAlert, Modal, StatusPill, holdState, multiLabel, useToast } from './ui'
 
 export const EVENT_TYPES = [
   'Wedding Reception', 'Engagement', 'Sangeet', 'Mehendi', 'Birthday Party', 'Anniversary',
@@ -111,7 +111,8 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
   const session = useSession()
   const { refresh, findAll } = useData()
   const toast = useToast()
-  const others = findAll(hall.id, date, slot)
+  // Bookings already in this slot when the form opened (the list refreshes after saving).
+  const [others] = useState(() => findAll(hall.id, date, slot))
   const defaultHold = [addDays(today(), HOLD_DAYS), date].sort()[0]
   const [f, setF] = useState({
     customer: '', phone: '', guests: initialGuests ? String(initialGuests) : '', event: EVENT_TYPES[0], amount: '', holdUntil: defaultHold, notes: '',
@@ -119,8 +120,12 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
   const [rows, setRows] = useState<PayRow[]>([emptyRow(session.name)])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setErr('') }
+  // A slot that already has bookings: the user confirms the double booking before saving, and sees a warning after.
+  const [askDouble, setAskDouble] = useState(false)
+  const [saved, setSaved] = useState<'tentative' | 'confirmed' | null>(null)
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setErr(''); setAskDouble(false) }
   const total = rowsTotal(rows)
+  const othersList = others.map((b) => `${b.customer} (${b.event}, ${b.amount ? fmtMoney(b.amount) : 'amount not entered'}, by ${b.createdBy})`)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -133,6 +138,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     if (typeof payments === 'string') return setErr(payments)
     const bad = amountError(f.amount, rowsTotal(rows))
     if (bad) return setErr(bad)
+    if (others.length && !askDouble) return setAskDouble(true)
     setBusy(true)
     try {
       await createBooking({
@@ -140,12 +146,28 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
         guests, event: f.event, amount: amountOf(f.amount), payments, holdUntil: f.holdUntil, notes: f.notes.trim(),
       }, session)
       await refresh()
+      if (others.length) { setSaved(payments.length ? 'confirmed' : 'tentative'); setBusy(false); return }
       toast(payments.length ? 'Booking confirmed. Advance recorded.' : 'Saved as tentative. Record the advance to confirm it.')
       onClose()
     } catch (e) {
       setErr((e as Error).message)
       setBusy(false)
     }
+  }
+
+  if (saved) {
+    const n = others.length + 1
+    return (
+      <Modal title={`${hall.name} is now ${multiLabel(n).toLowerCase()}`} subtitle={`${fmtLong(date)} · ${slot.label} · ${fmtTime(slot.start)} – ${fmtTime(slot.end)}`} onClose={onClose}
+        footer={<button className="btn primary" onClick={onClose}>OK, understood</button>}>
+        <BigAlert title={`${multiLabel(n).toUpperCase()}: ${n} bookings in this slot`}>
+          <p>{saved === 'confirmed'
+            ? `Your booking for ${f.customer.trim()} is confirmed. Tell the other ${others.length === 1 ? 'customer' : 'customers'} below that the slot is gone. The admin must release ${others.length === 1 ? 'that hold' : 'those holds'}.`
+            : `Your booking for ${f.customer.trim()} is saved as tentative. The first customer to pay the advance gets the slot. Tell every customer below that the slot is not final.`}</p>
+          <ul>{othersList.map((t) => <li key={t}>{t}</li>)}<li><b>{f.customer.trim()} (new)</b></li></ul>
+        </BigAlert>
+      </Modal>
+    )
   }
 
   return (
@@ -156,13 +178,18 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
       footer={
         <>
           <button className="btn" type="button" onClick={onClose}>Cancel</button>
-          <button className="btn primary" type="submit" form="new-booking" disabled={busy}>
-            {busy ? 'Saving…' : total > 0 ? 'Save as confirmed' : 'Save as tentative'}
+          <button className={askDouble ? 'btn danger-solid' : 'btn primary'} type="submit" form="new-booking" disabled={busy}>
+            {busy ? 'Saving…' : askDouble ? 'Yes, save anyway' : total > 0 ? 'Save as confirmed' : 'Save as tentative'}
           </button>
         </>
       }
     >
       <form id="new-booking" onSubmit={submit} noValidate style={{ display: 'contents' }}>
+        {others.length > 0 && (
+          <BigAlert title={`This slot is already booked. Saving will make it ${multiLabel(others.length + 1).toUpperCase()}.`}>
+            <ul>{othersList.map((t) => <li key={t}>{t}</li>)}</ul>
+          </BigAlert>
+        )}
         <div className="grid-2">
           <div className="field"><label htmlFor="c">Customer name</label><input id="c" className="input" value={f.customer} onChange={set('customer')} placeholder="Rahul Sharma" autoFocus /></div>
           <div className="field"><label htmlFor="p">Mobile number</label><input id="p" className="input" value={f.phone} onChange={set('phone')} placeholder="98765 43210" inputMode="tel" /></div>
@@ -173,9 +200,13 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
         </div>
         <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount)} />
         <div className="field"><label htmlFor="n">Notes</label><textarea id="n" className="input" value={f.notes} onChange={set('notes')} placeholder="Decoration, menu, special requests" /></div>
-        {others.length > 0 && <p className="pill tentative" style={{ alignSelf: 'flex-start' }}>This slot already has {others.length} tentative {others.length === 1 ? 'booking' : 'bookings'}. Yours will be one more.</p>}
         <p className="muted">No advance: the booking is tentative. With an advance: it is confirmed.</p>
         {err && <p className="error-text" role="alert">{err}</p>}
+        {askDouble && (
+          <BigAlert title={`Are you sure? The slot will be ${multiLabel(others.length + 1).toUpperCase()}.`}>
+            <p>{others.length} {others.length === 1 ? 'customer already has' : 'customers already have'} this slot. Press the red button "Yes, save anyway" to save, or Cancel.</p>
+          </BigAlert>
+        )}
       </form>
     </Modal>
   )
