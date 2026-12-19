@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { confirmBooking, deleteBooking, type Booking } from '../api'
+import { canApprove, useSession } from '../auth'
 import { useBookingDialogs } from '../components/BookingDialogs'
 import { holdState, StatusPill, useToast } from '../components/ui'
 import { useData } from '../data'
@@ -13,6 +14,7 @@ export function Approvals() {
   const toast = useToast()
   const [filter, setFilter] = useState<Filter>('all')
   const [busy, setBusy] = useState('')
+  const approver = canApprove(useSession().role)
 
   const pending = bookings
     .filter((b) => b.status === 'tentative' && b.date >= today())
@@ -40,7 +42,7 @@ export function Approvals() {
       <div className="page-head">
         <div>
           <h1>Approvals</h1>
-          <p>Tentative bookings waiting for you. Confirm after the advance, or release the hold.</p>
+          <p>{approver ? 'Tentative bookings waiting for you. Confirm after the advance, or release the hold.' : 'Tentative bookings waiting for a manager. View only.'}</p>
         </div>
         <div className="toolbar">
           <StatusPill state="tentative">{pending.length} tentative</StatusPill>
@@ -80,10 +82,10 @@ export function Approvals() {
                   <span>Booked by {b.bookedBy}</span>
                   {b.phone && (<><span>·</span><a href={`tel:${b.phone}`}>{b.phone}</a></>)}
                 </div>
-                <div className="toolbar">
+                {approver && <div className="toolbar">
                   <button className="btn danger" onClick={() => act(b, 'release')} disabled={!!busy}>{busy === b.ref + 'release' ? 'Releasing…' : 'Release'}</button>
                   <button className="btn primary" onClick={() => act(b, 'confirm')} disabled={!!busy}>{busy === b.ref + 'confirm' ? 'Confirming…' : 'Confirm'}</button>
-                </div>
+                </div>}
               </div>
             </div>
           )

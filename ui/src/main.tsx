@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { AuthProvider, canApprove, isAdmin, useAuth } from './auth'
+import { AuthProvider, canManage, isAdmin, useAuth } from './auth'
 import { BookingDialogsProvider } from './components/BookingDialogs'
 import { Layout } from './components/Layout'
 import { ToastProvider } from './components/ui'
@@ -18,7 +18,7 @@ import { WeekGrid } from './pages/WeekGrid'
 function AppRoutes() {
   const { session } = useAuth()
   if (!session) return <Login />
-  const manager = canApprove(session.role)
+  const manager = canManage(session.role)
   const admin = isAdmin(session.role)
   return (
     <DataProvider key={session.token}>

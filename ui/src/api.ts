@@ -6,7 +6,7 @@ export const TZ = 'Asia/Kolkata'
 export const TZ_OFFSET = '+0530'
 export const SCHEDULE_ID = 1
 
-export type Role = 'staff' | 'manager' | 'admin'
+export type Role = 'staff' | 'manager' | 'owner' | 'admin'
 
 export interface Session {
   token: string
@@ -29,13 +29,13 @@ export function setUnauthorizedHandler(fn: () => void) {
 }
 
 export function loadSession(): Session | null {
-  const raw = sessionStorage.getItem(SESSION_KEY)
+  const raw = localStorage.getItem(SESSION_KEY)
   return raw ? (JSON.parse(raw) as Session) : null
 }
 
-function saveSession(s: Session | null) {
-  if (s) sessionStorage.setItem(SESSION_KEY, JSON.stringify(s))
-  else sessionStorage.removeItem(SESSION_KEY)
+export function saveSession(s: Session | null) {
+  if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s))
+  else localStorage.removeItem(SESSION_KEY)
 }
 
 async function request<T>(method: string, path: string, body?: unknown, session = loadSession()): Promise<T> {
@@ -90,6 +90,7 @@ interface UserResponse {
 
 export function roleFromGroups(groups: { name: string }[] | null | undefined): Role {
   const names = (groups ?? []).map((g) => g.name)
+  if (names.includes('Owners')) return 'owner'
   if (names.includes('Administrators')) return 'admin'
   if (names.includes('Managers')) return 'manager'
   return 'staff'
@@ -384,7 +385,7 @@ async function groupMembers(groupId: string): Promise<number[]> {
 
 export async function setRole(userId: string, role: Role) {
   const groups = (await request<{ groups: Group[] | null }>('GET', '/Groups/')).groups ?? []
-  const target: Record<string, boolean> = { Administrators: role === 'admin', Managers: role === 'manager' }
+  const target: Record<string, boolean> = { Administrators: role === 'admin' || role === 'owner', Managers: role === 'manager', Owners: role === 'owner' }
   for (const g of groups.filter((x) => x.name in target)) {
     const members = new Set(await groupMembers(g.id))
     if (target[g.name]) members.add(Number(userId))

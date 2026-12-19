@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { canApprove, isAdmin, useAuth, useSession } from '../auth'
+import { canManage, isAdmin, useAuth, useSession } from '../auth'
 import { useData } from '../data'
 import { today } from '../dates'
 
@@ -21,7 +21,7 @@ export function Layout() {
           <NavLink to="/" end>Check a date</NavLink>
           <NavLink to="/day">Day board</NavLink>
           <NavLink to="/week">Week grid</NavLink>
-          {canApprove(session.role) && (
+          {canManage(session.role) && (
             <>
               <div className="section">Manage</div>
               <NavLink to="/approvals">Approvals {pending > 0 && <span className="count">{pending}</span>}</NavLink>

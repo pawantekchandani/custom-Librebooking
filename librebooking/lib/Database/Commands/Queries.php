@@ -203,7 +203,7 @@ class Queries
 		WHERE ( (`username` IS NOT NULL AND `username` = @username) OR (`email` IS NOT NULL AND `email` = @email) )';
 
     public const CLEANUP_USER_SESSIONS =
-        'DELETE FROM `user_session` WHERE utc_timestamp()>date_add(`last_modified`,interval 24 hour)';
+        'DELETE FROM `user_session` WHERE utc_timestamp()>date_add(`last_modified`,interval 7 day)';
 
     public const DELETE_ACCESSORY = 'DELETE FROM `accessories` WHERE `accessory_id` = @accessoryid';
 

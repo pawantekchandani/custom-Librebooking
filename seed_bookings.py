@@ -28,10 +28,10 @@ HOLD_DAYS = 3
 random.seed(42)
 
 HALLS = [
-    ("Imperial Hall", 400),
-    ("Diamond Hall", 250),
-    ("Silver Hall", 150),
-    ("Hall 4", 60),
+    ("Baithak", 400),
+    ("Diamond", 250),
+    ("Silver", 150),
+    ("Cuba", 60),
 ]
 SLOTS = [("10:00", "16:00"), ("18:00", "23:00")]
 EVENTS = ["Wedding Reception", "Birthday Party", "Engagement", "Anniversary", "Corporate Lunch",

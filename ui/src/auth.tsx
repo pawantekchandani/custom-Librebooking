@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { loadSession, login as apiLogin, logout as apiLogout, setUnauthorizedHandler, type Role, type Session } from './api'
+import { loadSession, login as apiLogin, logout as apiLogout, saveSession, setUnauthorizedHandler, type Role, type Session } from './api'
 
 interface AuthState {
   session: Session | null
@@ -14,7 +14,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      sessionStorage.clear()
+      saveSession(null)
       setSession(null)
     })
   }, [])
@@ -43,5 +43,9 @@ export function useSession(): Session {
   return session
 }
 
+/** Can create, confirm, release or cancel bookings. Owners cannot. */
 export const canApprove = (role: Role) => role === 'manager' || role === 'admin'
-export const isAdmin = (role: Role) => role === 'admin'
+export const canBook = (role: Role) => role !== 'owner'
+/** Sees Approvals and Dashboard (owners read-only). */
+export const canManage = (role: Role) => role === 'manager' || role === 'admin' || role === 'owner'
+export const isAdmin = (role: Role) => role === 'admin' || role === 'owner'

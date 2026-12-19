@@ -77,7 +77,7 @@ function HallDialog({ hall, onClose }: { hall: Hall | null; onClose: () => void 
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" form="hall-form" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></>}
     >
       <form id="hall-form" onSubmit={submit} style={{ display: 'contents' }}>
-        <div className="field"><label htmlFor="hn">Hall name</label><input id="hn" className="input" value={name} onChange={(e) => { setName(e.target.value); setErr('') }} placeholder="Imperial Hall" /></div>
+        <div className="field"><label htmlFor="hn">Hall name</label><input id="hn" className="input" value={name} onChange={(e) => { setName(e.target.value); setErr('') }} placeholder="Baithak" /></div>
         <div className="field"><label htmlFor="hc">Guest capacity</label><input id="hc" className="input" inputMode="numeric" value={cap} onChange={(e) => { setCap(e.target.value.replace(/\D/g, '')); setErr('') }} placeholder="300" /></div>
         <div className="field">
           <label>Status</label>
@@ -133,6 +133,7 @@ export function SettingsSlots() {
 const ROLE_TEXT: Record<Role, string> = {
   staff: 'Can book. Bookings start as tentative.',
   manager: 'Can confirm, release and cancel bookings. Sees the dashboard.',
+  owner: 'Sees everything and changes settings. Cannot change bookings.',
   admin: 'Everything, plus halls, slots and staff.',
 }
 
@@ -168,8 +169,8 @@ export function SettingsStaff() {
         </div>
         <a className="btn gold" href={`${LB_ADMIN}/manage_users.php`} target="_blank" rel="noreferrer">Add staff ↗</a>
       </div>
-      <div className="grid-4" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: 20 }}>
-        {(['staff', 'manager', 'admin'] as Role[]).map((r) => (
+      <div className="grid-4" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', marginBottom: 20 }}>
+        {(['staff', 'manager', 'owner', 'admin'] as Role[]).map((r) => (
           <div key={r} className="stat"><div className="label" style={{ textTransform: 'capitalize' }}>{r}</div><div style={{ fontSize: 17, marginTop: 6 }}>{ROLE_TEXT[r]}</div></div>
         ))}
       </div>
@@ -182,7 +183,7 @@ export function SettingsStaff() {
               <div className="muted">{u.userName} · {u.email}</div>
             </div>
             <div className="seg">
-              {(['staff', 'manager', 'admin'] as Role[]).map((r) => (
+              {(['staff', 'manager', 'owner', 'admin'] as Role[]).map((r) => (
                 <button key={r} className={u.role === r ? 'on' : ''} disabled={!!busy || u.id === session.userId} onClick={() => u.role !== r && change(u, r)} style={{ textTransform: 'capitalize' }}>{r}</button>
               ))}
             </div>

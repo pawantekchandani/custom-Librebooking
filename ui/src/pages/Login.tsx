@@ -30,7 +30,7 @@ export function Login() {
           <p>See which hall is free, on hold or confirmed while the customer is still with you.</p>
         </div>
         <div className="halls">
-          <span>Imperial Hall</span><span>Diamond Hall</span><span>Silver Hall</span>
+          <span>Baithak</span><span>Silver</span><span>Diamond</span><span>Cuba</span>
         </div>
       </section>
       <form onSubmit={submit} noValidate>
