@@ -1,0 +1,26 @@
+name: librebooking
+services:
+  db:
+    image: linuxserver/mariadb:latest
+    restart: unless-stopped
+    volumes:
+      - db_conf:/config
+    env_file: [db.env]
+  app:
+    image: librebooking/librebooking:latest
+    restart: unless-stopped
+    depends_on: [db]
+    ports:
+      - "8080:8080"
+    volumes:
+      - app_conf:/config
+    env_file: [lb.env]
+  ui:
+    build: ./ui
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "8090:80"
+volumes:
+  db_conf:
+  app_conf:

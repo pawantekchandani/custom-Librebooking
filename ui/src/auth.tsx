@@ -1,0 +1,47 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { loadSession, login as apiLogin, logout as apiLogout, setUnauthorizedHandler, type Role, type Session } from './api'
+
+interface AuthState {
+  session: Session | null
+  login: (u: string, p: string) => Promise<void>
+  logout: () => Promise<void>
+}
+
+const AuthContext = createContext<AuthState | null>(null)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(loadSession)
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      sessionStorage.clear()
+      setSession(null)
+    })
+  }, [])
+
+  const login = useCallback(async (u: string, p: string) => {
+    setSession(await apiLogin(u, p))
+  }, [])
+
+  const logout = useCallback(async () => {
+    await apiLogout()
+    setSession(null)
+  }, [])
+
+  return <AuthContext.Provider value={{ session, login, logout }}>{children}</AuthContext.Provider>
+}
+
+export function useAuth(): AuthState {
+  const ctx = useContext(AuthContext)
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider')
+  return ctx
+}
+
+export function useSession(): Session {
+  const { session } = useAuth()
+  if (!session) throw new Error('No session')
+  return session
+}
+
+export const canApprove = (role: Role) => role === 'manager' || role === 'admin'
+export const isAdmin = (role: Role) => role === 'admin'
