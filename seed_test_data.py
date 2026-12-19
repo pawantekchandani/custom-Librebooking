@@ -15,7 +15,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -79,7 +79,16 @@ if "--reset" in sys.argv:
         call("DELETE", f"/Reservations/{r['referenceNumber']}", auth=admin)
     print(f"Deleted {len(old)} bookings from {start} to {end}")
 
-taken = {(r["resourceId"], r["startDate"][:16]) for r in call("GET", "/Reservations/" + window, auth=admin)["reservations"] or []}
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def ist_start(iso: str) -> str:
+    """API start time, e.g. 2026-12-20T04:30:00+0000, as 'YYYY-MM-DD HH:MM' in IST."""
+    return datetime.strptime(iso, "%Y-%m-%dT%H:%M:%S%z").astimezone(IST).strftime("%Y-%m-%d %H:%M")
+
+
+taken = {(str(r["resourceId"]), ist_start(r["startDate"])) for r in call("GET", "/Reservations/" + window, auth=admin)["reservations"] or []}
+print(f"Existing bookings kept: {len(taken)}")
 made = {"confirmed": 0, "tentative": 0, "edited": 0, "payments": 0}
 by_creator = {u: 0 for u in CREATORS}
 
@@ -88,7 +97,7 @@ for d in range(DAYS):
     busy = 0.6 if day.weekday() >= 4 else 0.3
     for hall_id, hall, cap in halls:
         for s, e in SLOTS:
-            if random.random() > busy or any(t[0] == hall_id and t[1].startswith(str(day)) and s in t[1] for t in taken):
+            if random.random() > busy or (str(hall_id), f"{day} {s}") in taken:
                 continue
             creator = random.choice(CREATORS)
             created_on = today - timedelta(days=random.randint(0, 20))
