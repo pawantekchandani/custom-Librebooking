@@ -13,6 +13,7 @@ import { DayBoard } from './pages/DayBoard'
 import { Login } from './pages/Login'
 import { QuickCheck } from './pages/QuickCheck'
 import { SettingsHalls, SettingsSlots, SettingsStaff } from './pages/Settings'
+import { ApiTokens } from './pages/ApiTokens'
 import { Report } from './pages/Report'
 import { WeekGrid } from './pages/WeekGrid'
 
@@ -35,6 +36,7 @@ function AppRoutes() {
             {admin && <Route path="settings/halls" element={<SettingsHalls />} />}
             {admin && <Route path="settings/slots" element={<SettingsSlots />} />}
             {admin && <Route path="settings/staff" element={<SettingsStaff />} />}
+            {admin && <Route path="settings/api-tokens" element={<ApiTokens />} />}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

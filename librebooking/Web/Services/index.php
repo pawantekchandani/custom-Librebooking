@@ -56,6 +56,7 @@ RegisterAttributes($server, $registry);
 RegisterGroups($server, $registry);
 RegisterAccessories($server, $registry);
 RegisterAccounts($server, $registry);
+RegisterApiTokens($server, $registry);
 
 $app->hook('slim.before.dispatch', function () use ($app, $server, $registry) {
     if (!Configuration::Instance()->GetKey(ConfigKeys::API_ENABLED, new BooleanConverter())) {
@@ -108,6 +109,20 @@ $app->error(function (\Exception $e) use ($app) {
 });
 
 $app->run();
+
+// Baithak: log every request made with an API token, after its response is built.
+ApiTokens::LogRequest((int)$app->response()->status(), (string)$app->response()->body());
+
+function RegisterApiTokens(SlimServer $server, SlimWebServiceRegistry $registry)
+{
+    $webService = new ApiTokensWebService($server);
+    $category = new SlimWebServiceRegistryCategory('ApiTokens');
+    $category->AddAdminGet('/', [$webService, 'GetAll'], 'BaithakApiTokens');
+    $category->AddAdminPost('/', [$webService, 'Create'], 'BaithakCreateApiToken');
+    $category->AddAdminPost('/:tokenId/Revoke', [$webService, 'Revoke'], 'BaithakRevokeApiToken');
+    $category->AddAdminGet('/:tokenId/Log', [$webService, 'GetLog'], 'BaithakApiTokenLog');
+    $registry->AddCategory($category);
+}
 
 function RegisterHelp(SlimWebServiceRegistry $registry, \Slim\Slim $app)
 {

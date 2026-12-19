@@ -46,6 +46,7 @@ export function Layout() {
                 <NavLink to="/settings/halls">Halls</NavLink>
                 <NavLink to="/settings/slots">Slots and holds</NavLink>
                 <NavLink to="/settings/staff">Staff and roles</NavLink>
+                <NavLink to="/settings/api-tokens">API tokens</NavLink>
               </>
             )}
           </nav>

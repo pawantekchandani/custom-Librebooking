@@ -16,6 +16,11 @@ class WebServiceSecurity
 
     public function HandleSecureRequest(IRestServer $server, $requireAdminRole = false)
     {
+        $apiToken = ApiTokens::FromRequest($server);
+        if ($apiToken !== null) {
+            return $this->HandleApiToken($server, $apiToken, $requireAdminRole);
+        }
+
         $sessionToken = $server->GetHeader(WebServiceHeaders::SESSION_TOKEN);
         $userId = $server->GetHeader(WebServiceHeaders::USER_ID);
 
@@ -49,6 +54,35 @@ class WebServiceSecurity
         $server->SetSession($session);
 
         Log::Debug('Secure request was authenticated');
+
+        return true;
+    }
+
+    /** Baithak: signs the request in as the owner of a long-lived API token. */
+    private function HandleApiToken(IRestServer $server, string $rawToken, bool $requireAdminRole): bool
+    {
+        $token = ApiTokens::Find($rawToken);
+        if ($token === null) {
+            Log::Debug('Unknown API token');
+            return false;
+        }
+        ApiTokens::$current = $token;
+        if ($token['problem'] !== '') {
+            Log::Debug('API token %s refused: %s', $token['token_id'], $token['problem']);
+            return false;
+        }
+
+        $userSession = PluginManager::Instance()->LoadAuthentication()->Login($token['username'], new WebServiceLoginContext());
+        if (!$userSession->IsLoggedIn()) {
+            return false;
+        }
+        $session = WebServiceUserSession::FromSession($userSession);
+        if ($requireAdminRole && !$session->IsAdmin) {
+            return false;
+        }
+        ApiTokens::Touch((int)$token['token_id']);
+        $server->SetSession($session);
+        Log::Debug('Secure request was authenticated with API token %s', $token['token_id']);
 
         return true;
     }

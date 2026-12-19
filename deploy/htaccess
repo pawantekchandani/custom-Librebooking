@@ -5,6 +5,8 @@ DirectoryIndex index.html index.php
 Options -Indexes
 
 RewriteEngine On
+# Pass the Authorization header to PHP, for API tokens sent as "Authorization: Bearer bk_..."
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 # Block dotfiles (except .well-known) and LibreBooking folders and files that are not meant for the browser
 RewriteRule (^|/)\.(?!well-known/) - [F,L]
 RewriteRule ^(config|lib|vendor|tpl|tpl_c|Domain|Jobs|Pages|Presenters|Controls|WebServices|src|database_schema|scripts|plugins|lang|phing-tasks)(/|$) - [F,L]

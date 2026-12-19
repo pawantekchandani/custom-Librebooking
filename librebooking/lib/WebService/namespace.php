@@ -8,6 +8,7 @@ require_once(ROOT_DIR . 'lib/WebService/FailedResponse.php');
 require_once(ROOT_DIR . 'lib/WebService/DeletedResponse.php');
 require_once(ROOT_DIR . 'lib/WebService/WebServiceHeaders.php');
 require_once(ROOT_DIR . 'lib/WebService/WebServiceSecurity.php');
+require_once(ROOT_DIR . 'lib/WebService/ApiTokens.php');
 require_once(ROOT_DIR . 'lib/WebService/WebServiceQueryStringKeys.php');
 require_once(ROOT_DIR . 'lib/WebService/WebServiceParams.php');
 require_once(ROOT_DIR . 'lib/WebService/WebServiceDate.php');

@@ -492,3 +492,48 @@ export async function setRole(userId: string, role: Role) {
     await request('POST', `/Groups/${g.id}/Users`, { userIds: [...members] })
   }
 }
+
+// ---------- API tokens (Baithak endpoints, admin and owners only) ----------
+
+export interface ApiToken {
+  id: number
+  name: string
+  hint: string
+  ownerId: number
+  ownerName: string
+  createdAt: string // ISO time in UTC
+  expiresAt: string | null // null = never expires
+  lastUsedAt: string | null
+  useCount: number
+  revokedAt: string | null
+  revokedBy: string | null
+  status: 'active' | 'expired' | 'revoked'
+}
+
+export interface ApiTokenLogEntry {
+  at: string
+  method: string
+  path: string
+  status: number
+  ip: string
+  summary: string
+}
+
+export const API_URL = new URL(BASE, window.location.origin).toString()
+
+export async function getApiTokens(): Promise<ApiToken[]> {
+  return (await request<{ tokens: ApiToken[] }>('GET', '/ApiTokens/')).tokens
+}
+
+/** Creates a token. expiresOn is YYYY-MM-DD, or '' for a token that never expires. The secret is returned only here. */
+export async function createApiToken(name: string, expiresOn: string): Promise<{ token: ApiToken; secret: string }> {
+  return request('POST', '/ApiTokens/', { name, expiresOn })
+}
+
+export async function revokeApiToken(id: number): Promise<void> {
+  await request('POST', `/ApiTokens/${id}/Revoke`, {})
+}
+
+export async function getApiTokenLog(id: number): Promise<{ token: ApiToken; log: ApiTokenLogEntry[] }> {
+  return request('GET', `/ApiTokens/${id}/Log`)
+}

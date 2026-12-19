@@ -220,6 +220,12 @@ textarea.input { height: 90px; padding: 12px 14px; resize: vertical; }
 .report tr.clickable:hover td { background: var(--cream); }
 .report .sub { color: var(--text-3); font-size: 13px; }
 
+/* ---------- API tokens ---------- */
+.mono, code, pre.code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+code { font-size: 14px; background: var(--cream-200); padding: 1px 6px; border-radius: 6px; word-break: break-all; }
+pre.code { background: var(--cream); border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; }
+pre.code.secret { font-size: 15px; background: var(--gold-100); }
+
 /* ---------- Week grid ---------- */
 .week { display: grid; gap: 6px; grid-template-columns: 130px 90px repeat(var(--halls), minmax(130px, 1fr)); min-width: 760px; }
 .week .h { font-size: 16px; font-weight: 600; text-align: center; padding: 8px 4px; }

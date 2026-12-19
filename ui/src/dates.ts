@@ -51,3 +51,10 @@ export function fmtStamp(stamp: string): string {
   if (!d) return ''
   return t ? `${fmtShort(d)}, ${fmtTime(t)}` : fmtShort(d)
 }
+
+const instant = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+
+/** An ISO time (UTC) shown in India time, e.g. "19 Dec 2026, 7:44 pm". */
+export function fmtInstant(iso: string): string {
+  return instant.format(new Date(iso)).replace(/\s?(AM|PM)$/, (m) => ' ' + m.trim().toLowerCase())
+}
