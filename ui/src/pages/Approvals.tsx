@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { confirmBooking, deleteBooking, type Booking } from '../api'
+import { deleteBooking, type Booking } from '../api'
 import { canApprove, useSession } from '../auth'
 import { useBookingDialogs } from '../components/BookingDialogs'
 import { holdState, StatusPill, useToast } from '../components/ui'
 import { useData } from '../data'
 import { daysBetween, fmtMedium, fmtMoney, fmtTime, today } from '../dates'
 
-type Filter = 'all' | 'urgent' | 'advance'
+type Filter = 'all' | 'urgent'
 
 export function Approvals() {
   const { bookings, refresh, loading } = useData()
@@ -20,16 +20,14 @@ export function Approvals() {
     .filter((b) => b.status === 'tentative' && b.date >= today())
     .sort((a, b) => (a.holdUntil || a.date).localeCompare(b.holdUntil || b.date) || a.date.localeCompare(b.date))
   const urgent = pending.filter((b) => ['today', 'expired'].includes(holdState(b)))
-  const withAdvance = pending.filter((b) => b.advance > 0)
-  const shown = filter === 'urgent' ? urgent : filter === 'advance' ? withAdvance : pending
+  const shown = filter === 'urgent' ? urgent : pending
 
-  async function act(b: Booking, kind: 'confirm' | 'release') {
-    setBusy(b.ref + kind)
+  async function release(b: Booking) {
+    setBusy(b.ref + 'release')
     try {
-      if (kind === 'confirm') await confirmBooking(b.ref)
-      else await deleteBooking(b.ref)
+      await deleteBooking(b.ref)
       await refresh()
-      toast(kind === 'confirm' ? `Confirmed: ${b.title}` : `Released: ${b.title}`)
+      toast(`Released: ${b.title}`)
     } catch (e) {
       toast((e as Error).message)
     } finally {
@@ -42,7 +40,7 @@ export function Approvals() {
       <div className="page-head">
         <div>
           <h1>Approvals</h1>
-          <p>{approver ? 'Tentative bookings waiting for you. Confirm after the advance, or release the hold.' : 'Tentative bookings waiting for a manager. View only.'}</p>
+          <p>{approver ? 'Tentative = no advance yet. Record the payment to confirm, or release the hold.' : 'Tentative = no advance yet. View only.'}</p>
         </div>
         <div className="toolbar">
           <StatusPill state="tentative">{pending.length} tentative</StatusPill>
@@ -53,7 +51,6 @@ export function Approvals() {
       <div className="seg" style={{ marginBottom: 18 }}>
         <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>All ({pending.length})</button>
         <button className={filter === 'urgent' ? 'on' : ''} onClick={() => setFilter('urgent')}>Hold ending ({urgent.length})</button>
-        <button className={filter === 'advance' ? 'on' : ''} onClick={() => setFilter('advance')}>Advance paid ({withAdvance.length})</button>
       </div>
 
       <div className="list">
@@ -83,8 +80,8 @@ export function Approvals() {
                   {b.phone && (<><span>·</span><a href={`tel:${b.phone}`}>{b.phone}</a></>)}
                 </div>
                 {approver && <div className="toolbar">
-                  <button className="btn danger" onClick={() => act(b, 'release')} disabled={!!busy}>{busy === b.ref + 'release' ? 'Releasing…' : 'Release'}</button>
-                  <button className="btn primary" onClick={() => act(b, 'confirm')} disabled={!!busy}>{busy === b.ref + 'confirm' ? 'Confirming…' : 'Confirm'}</button>
+                  <button className="btn danger" onClick={() => release(b)} disabled={!!busy}>{busy === b.ref + 'release' ? 'Releasing…' : 'Release'}</button>
+                  <button className="btn primary" onClick={() => openView(b)} disabled={!!busy}>Record payment</button>
                 </div>}
               </div>
             </div>

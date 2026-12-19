@@ -67,7 +67,7 @@ def resource_body(name, cap, sort, admin_group_id):
     # LibreBooking 8 needs every field present; string fields must not be null.
     return {
         "name": name, "location": "Baithak Banquets", "maxParticipants": cap,
-        "description": f"Capacity {cap} guests", "requiresApproval": True, "allowMultiday": False,
+        "description": f"Capacity {cap} guests", "requiresApproval": False, "allowMultiday": False,
         "scheduleId": 1, "autoAssignPermissions": True, "sortOrder": sort, "statusId": 1,
         "contact": "", "notes": "", "minLength": "", "maxLength": "", "minNotice": "",
         "maxNotice": "", "minNoticeAdd": "", "minNoticeUpdate": "", "minNoticeDelete": "",
@@ -129,7 +129,7 @@ for d in range(DAYS):
             phone = f"9{random.randint(100000000, 999999999)}"
             p_confirm = 0.8 if d < 15 else 0.6 if d < 30 else 0.4
             is_confirmed = random.random() < p_confirm
-            advance = random.choice([10000, 25000, 50000]) if is_confirmed else random.choice([0, 0, 5000])
+            advance = random.choice([10000, 25000, 50000]) if is_confirmed else 0  # no advance = tentative
             hold = min(day, date.today() + timedelta(days=random.randint(0, HOLD_DAYS)))
             lines = [f"Customer: {cust}", f"Phone: {phone}", f"Guests: {guests}", f"Event: {event}",
                      f"Advance: {advance}"]
@@ -144,7 +144,6 @@ for d in range(DAYS):
             }, staff)
             made += 1
             if is_confirmed:
-                call("POST", f"/Reservations/{res['referenceNumber']}/Approval", None, manager)
                 confirmed += 1
             else:
                 tentative += 1

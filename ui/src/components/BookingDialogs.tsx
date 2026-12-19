@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useState, type FormEvent, type ReactNode } from 'react'
-import { confirmBooking, createBooking, deleteBooking, type Booking, type Hall, type Slot } from '../api'
-import { canApprove, useSession } from '../auth'
+import { createBooking, deleteBooking, recordPayment, type Booking, type Hall, type Slot } from '../api'
+import { canApprove, canBook, useSession } from '../auth'
 import { useData } from '../data'
 import { addDays, fmtLong, fmtMedium, fmtMoney, fmtTime, today } from '../dates'
 import { Modal, StatusPill, holdState, useToast } from './ui'
@@ -59,12 +59,12 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     if (guests > hall.capacity) return setErr(`${hall.name} holds up to ${hall.capacity} guests.`)
     setBusy(true)
     try {
-      const res = await createBooking({
+      await createBooking({
         hallId: hall.id, date, slot, customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10),
         guests, event: f.event, advance: Number(f.advance || 0), holdUntil: f.holdUntil, notes: f.notes.trim(),
       }, session)
       await refresh()
-      toast(res.isPendingApproval ? 'Saved as tentative. A manager will confirm it.' : 'Booking confirmed.')
+      toast(Number(f.advance || 0) > 0 ? 'Booking confirmed. Advance recorded.' : 'Saved as tentative. Record the advance to confirm it.')
       onClose()
     } catch (e) {
       setErr((e as Error).message)
@@ -81,7 +81,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
         <>
           <button className="btn" type="button" onClick={onClose}>Cancel</button>
           <button className="btn primary" type="submit" form="new-booking" disabled={busy}>
-            {busy ? 'Saving…' : canApprove(session.role) ? 'Save booking' : 'Save as tentative'}
+            {busy ? 'Saving…' : Number(f.advance || 0) > 0 ? 'Save as confirmed' : 'Save as tentative'}
           </button>
         </>
       }
@@ -96,7 +96,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
           <div className="field"><label htmlFor="h">Hold until</label><input id="h" className="input" type="date" value={f.holdUntil} min={today()} max={date} onChange={set('holdUntil')} /></div>
         </div>
         <div className="field"><label htmlFor="n">Notes</label><textarea id="n" className="input" value={f.notes} onChange={set('notes')} placeholder="Decoration, menu, special requests" /></div>
-        {!canApprove(session.role) && <p className="muted">This booking starts as tentative. A manager confirms it after the advance.</p>}
+        <p className="muted">No advance: the booking is tentative. With an advance: it is confirmed.</p>
         {err && <p className="error-text" role="alert">{err}</p>}
       </form>
     </Modal>
@@ -110,18 +110,25 @@ function BookingDetailDialog({ booking: b, onClose }: { booking: Booking; onClos
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [paying, setPaying] = useState(false)
+  const [amount, setAmount] = useState('')
   const hold = holdState(b)
   const approver = canApprove(session.role)
-  const mayDelete = approver || (b.status === 'tentative' && b.bookedById === session.userId)
+  const own = b.bookedById === session.userId
+  const mayDelete = approver || (b.status === 'tentative' && own)
+  const mayPay = b.status === 'tentative' && (approver || (canBook(session.role) && own))
 
-  async function run(kind: 'confirm' | 'delete') {
+  async function run(kind: 'pay' | 'delete') {
     setBusy(kind)
     setErr('')
     try {
-      if (kind === 'confirm') await confirmBooking(b.ref)
-      else await deleteBooking(b.ref)
+      if (kind === 'pay') {
+        const n = Number(amount)
+        if (!n || n <= 0) { setBusy(''); return setErr('Enter the advance amount received.') }
+        await recordPayment(b, n)
+      } else await deleteBooking(b.ref)
       await refresh()
-      toast(kind === 'confirm' ? 'Booking confirmed.' : b.status === 'tentative' ? 'Tentative booking released.' : 'Booking cancelled.')
+      toast(kind === 'pay' ? 'Advance recorded. Booking confirmed.' : b.status === 'tentative' ? 'Tentative booking released.' : 'Booking cancelled.')
       onClose()
     } catch (e) {
       setErr((e as Error).message)
@@ -135,7 +142,13 @@ function BookingDetailDialog({ booking: b, onClose }: { booking: Booking; onClos
       subtitle={`${b.hallName} · ${fmtMedium(b.date)} · ${fmtTime(b.start)} – ${fmtTime(b.end)}`}
       onClose={onClose}
       footer={
-        confirmDelete ? (
+        paying ? (
+          <>
+            <input className="input" style={{ marginRight: 'auto', maxWidth: 220 }} value={amount} onChange={(e) => { setAmount(e.target.value); setErr('') }} inputMode="numeric" placeholder="Advance amount (₹)" autoFocus aria-label="Advance amount" />
+            <button className="btn" onClick={() => setPaying(false)}>Back</button>
+            <button className="btn primary" onClick={() => run('pay')} disabled={!!busy}>{busy === 'pay' ? 'Saving…' : 'Save and confirm'}</button>
+          </>
+        ) : confirmDelete ? (
           <>
             <span className="muted" style={{ marginRight: 'auto', alignSelf: 'center' }}>This frees the slot for other customers.</span>
             <button className="btn" onClick={() => setConfirmDelete(false)}>Keep it</button>
@@ -145,9 +158,7 @@ function BookingDetailDialog({ booking: b, onClose }: { booking: Booking; onClos
           <>
             {mayDelete && <button className="btn danger" onClick={() => setConfirmDelete(true)} style={{ marginRight: 'auto' }}>{b.status === 'tentative' ? 'Release hold' : 'Cancel booking'}</button>}
             <button className="btn" onClick={onClose}>Close</button>
-            {approver && b.status === 'tentative' && (
-              <button className="btn primary" onClick={() => run('confirm')} disabled={!!busy}>{busy === 'confirm' ? 'Confirming…' : 'Confirm booking'}</button>
-            )}
+            {mayPay && <button className="btn primary" onClick={() => setPaying(true)}>Record payment</button>}
           </>
         )
       }

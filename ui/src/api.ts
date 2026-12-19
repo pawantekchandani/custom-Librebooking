@@ -285,7 +285,8 @@ function toBooking(r: RawReservation): Booking {
     start: istTime.format(s),
     end: istTime.format(e),
     title: r.title,
-    status: r.requiresApproval ? 'tentative' : 'confirmed',
+    // Business rule: a booking is confirmed once any advance is received, tentative until then.
+    status: Number(d['Advance'] ?? 0) > 0 ? 'confirmed' : 'tentative',
     customer: d['Customer'] ?? r.title,
     phone: d['Phone'] ?? '',
     guests: Number(d['Guests'] ?? 0),
@@ -342,8 +343,25 @@ export async function createBooking(b: NewBooking, session: Session) {
   })
 }
 
-export function confirmBooking(ref: string) {
-  return request('POST', `/Reservations/${ref}/Approval`)
+/** Records the advance on a booking. Any amount above zero makes it confirmed. */
+export async function recordPayment(b: Booking, amount: number) {
+  return request('POST', `/Reservations/${b.ref}?updateScope=this`, {
+    resourceId: Number(b.hallId),
+    startDateTime: `${b.date}T${b.start}:00${TZ_OFFSET}`,
+    endDateTime: `${b.date}T${b.end}:00${TZ_OFFSET}`,
+    title: b.title,
+    description: buildDescription({
+      Customer: b.customer,
+      Phone: b.phone,
+      Guests: b.guests,
+      Event: b.event,
+      Advance: amount,
+      Notes: b.notes,
+    }),
+    userId: Number(b.bookedById),
+    termsAccepted: true,
+    allowParticipation: false,
+  })
 }
 
 export function deleteBooking(ref: string) {
