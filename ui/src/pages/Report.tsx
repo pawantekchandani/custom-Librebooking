@@ -1,69 +1,242 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import type { Booking } from '../api'
 import { useBookingDialogs } from '../components/BookingDialogs'
 import { StatusPill } from '../components/ui'
 import { useData, WINDOW_DAYS } from '../data'
-import { addDays, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
+import { addDays, fmtMedium, fmtMoney, fmtStamp, fmtTime, today, weekStart } from '../dates'
 
-/** Every booking in a date range, with who created it, the payments and the last edit. */
+/** Detailed booking report: date range, filters and group-by, with totals per group. */
+
+type DateBasis = 'event' | 'created' | 'payment'
+type GroupBy = 'none' | 'day' | 'week' | 'month' | 'hall' | 'slot' | 'status' | 'event' | 'createdBy' | 'paymentBy'
+
+const GROUPS: { id: GroupBy; label: string }[] = [
+  { id: 'none', label: 'No grouping' },
+  { id: 'day', label: 'Day' },
+  { id: 'week', label: 'Week' },
+  { id: 'month', label: 'Month' },
+  { id: 'hall', label: 'Hall' },
+  { id: 'slot', label: 'Slot' },
+  { id: 'status', label: 'Status' },
+  { id: 'event', label: 'Event type' },
+  { id: 'createdBy', label: 'Created by' },
+  { id: 'paymentBy', label: 'Advance received by' },
+]
+
+const monthFmt = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const fmtMonth = (d: string) => monthFmt.format(new Date(`${d.slice(0, 7)}-01T00:00:00Z`))
+
+interface Filters {
+  basis: DateBasis
+  from: string
+  to: string
+  hall: string
+  slot: string
+  status: string
+  event: string
+  createdBy: string
+  edited: string
+  payment: string
+  search: string
+}
+
+const blank = (): Filters => ({
+  basis: 'event', from: today(), to: addDays(today(), 44), hall: '', slot: '', status: '', event: '', createdBy: '', edited: '', payment: '', search: '',
+})
+
+const PRESETS: { label: string; range: () => [string, string] }[] = [
+  { label: 'Today', range: () => [today(), today()] },
+  { label: 'Next 7 days', range: () => [today(), addDays(today(), 6)] },
+  { label: 'Next 30 days', range: () => [today(), addDays(today(), 29)] },
+  { label: 'Next 45 days', range: () => [today(), addDays(today(), 44)] },
+  { label: 'Last 7 days', range: () => [addDays(today(), -6), today()] },
+  { label: 'Last 30 days', range: () => [addDays(today(), -29), today()] },
+  { label: 'This month', range: () => { const m = today().slice(0, 7); const next = addDays(`${m}-28`, 4).slice(0, 7); return [`${m}-01`, addDays(`${next}-01`, -1)] } },
+]
+
+/** The dates a booking counts on, for the chosen date basis. */
+function datesOf(b: Booking, basis: DateBasis): string[] {
+  if (basis === 'event') return [b.date]
+  if (basis === 'created') return b.createdAt ? [b.createdAt.slice(0, 10)] : []
+  return b.payments.map((p) => p.date).filter(Boolean)
+}
+
 export function Report() {
-  const { bookings, loading } = useData()
+  const { bookings, halls, slots, loading } = useData()
   const { openView } = useBookingDialogs()
-  const [from, setFrom] = useState(addDays(today(), -30))
-  const [to, setTo] = useState(addDays(today(), 45))
-  const [status, setStatus] = useState<'all' | 'confirmed' | 'tentative' | 'edited'>('all')
+  const [f, setF] = useState<Filters>(blank)
+  const [groupBy, setGroupBy] = useState<GroupBy>('none')
+  const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((x) => ({ ...x, [k]: v }))
   const minDate = addDays(today(), -30)
   const maxDate = addDays(today(), WINDOW_DAYS)
 
-  const inRange = bookings
-    .filter((b) => b.date >= from && b.date <= to)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start) || a.hallName.localeCompare(b.hallName))
-  const shown = inRange.filter((b) => (status === 'all' ? true : status === 'edited' ? b.edits.length > 0 : b.status === status))
-  const total = shown.reduce((a, b) => a + b.advance, 0)
+  const people = useMemo(() => [...new Set(bookings.map((b) => b.createdBy))].sort(), [bookings])
+  const receivers = useMemo(() => [...new Set(bookings.flatMap((b) => b.payments.map((p) => p.by)).filter(Boolean))].sort(), [bookings])
+  const events = useMemo(() => [...new Set(bookings.map((b) => b.event).filter(Boolean))].sort(), [bookings])
+
+  const shown = useMemo(() => {
+    const q = f.search.trim().toLowerCase()
+    return bookings
+      .filter((b) => datesOf(b, f.basis).some((d) => d >= f.from && d <= f.to))
+      .filter((b) => !f.hall || b.hallId === f.hall)
+      .filter((b) => !f.slot || b.start === f.slot)
+      .filter((b) => !f.status || b.status === f.status)
+      .filter((b) => !f.event || b.event === f.event)
+      .filter((b) => !f.createdBy || b.createdBy === f.createdBy)
+      .filter((b) => !f.edited || (f.edited === 'yes' ? b.edits.length > 0 : b.edits.length === 0))
+      .filter((b) => !f.payment || (f.payment === 'none' ? b.payments.length === 0 : f.payment === 'many' ? b.payments.length > 1 : b.payments.some((p) => p.by === f.payment)))
+      .filter((b) => !q || `${b.customer} ${b.phone} ${b.event} ${b.notes}`.toLowerCase().includes(q))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start) || a.hallName.localeCompare(b.hallName))
+  }, [bookings, f])
+
+  const slotLabel = (start: string) => slots.find((s) => s.start === start)?.label ?? fmtTime(start)
+
+  // Each booking goes to one group, except "Advance received by", where a booking can count under several people.
+  const groups = useMemo(() => {
+    const m = new Map<string, { label: string; rows: Booking[] }>()
+    const add = (key: string, label: string, b: Booking) => {
+      if (!m.has(key)) m.set(key, { label, rows: [] })
+      m.get(key)!.rows.push(b)
+    }
+    for (const b of shown) {
+      const d = datesOf(b, f.basis).find((x) => x >= f.from && x <= f.to) ?? b.date
+      switch (groupBy) {
+        case 'none': add('all', 'All bookings', b); break
+        case 'day': add(d, fmtMedium(d), b); break
+        case 'week': { const w = weekStart(d); add(w, `Week of ${fmtMedium(w)}`, b); break }
+        case 'month': add(d.slice(0, 7), fmtMonth(d), b); break
+        case 'hall': add(b.hallName, b.hallName, b); break
+        case 'slot': add(b.start, slotLabel(b.start), b); break
+        case 'status': add(b.status, b.status === 'confirmed' ? 'Confirmed' : 'Tentative', b); break
+        case 'event': add(b.event || '—', b.event || 'No event type', b); break
+        case 'createdBy': add(b.createdBy, b.createdBy, b); break
+        case 'paymentBy': {
+          const by = [...new Set(b.payments.map((p) => p.by || 'Not recorded'))]
+          if (!by.length) add('~none', 'No advance yet', b)
+          for (const p of by) add(p, p, b)
+          break
+        }
+      }
+    }
+    const keys = [...m.keys()].sort()
+    return keys.map((k) => m.get(k)!)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, groupBy, f.basis, f.from, f.to, slots])
+
+  // Advance in a group: for "Advance received by", only that person's payments count.
+  const advanceOf = (rows: Booking[], label: string) =>
+    groupBy === 'paymentBy'
+      ? rows.reduce((a, b) => a + b.payments.filter((p) => (p.by || 'Not recorded') === label).reduce((x, p) => x + p.amount, 0), 0)
+      : rows.reduce((a, b) => a + b.advance, 0)
+
+  const totals = {
+    count: shown.length,
+    confirmed: shown.filter((b) => b.status === 'confirmed').length,
+    tentative: shown.filter((b) => b.status === 'tentative').length,
+    guests: shown.reduce((a, b) => a + b.guests, 0),
+    advance: shown.reduce((a, b) => a + b.advance, 0),
+    payments: shown.reduce((a, b) => a + b.payments.length, 0),
+    edited: shown.filter((b) => b.edits.length > 0).length,
+  }
+
+  const select = (id: keyof Filters, label: string, options: [string, string][], all = 'All') => (
+    <div className="field">
+      <label htmlFor={`rf-${id}`}>{label}</label>
+      <select id={`rf-${id}`} className="input" value={f[id]} onChange={(e) => set(id, e.target.value as never)}>
+        <option value="">{all}</option>
+        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+    </div>
+  )
 
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Booking report</h1>
-          <p>Who created each booking, the advance payments, and every edit with its reason. Tap a row for full details.</p>
+          <p>Filter bookings, group them, and see totals. Tap a booking for full details and edit history.</p>
         </div>
       </div>
-      <div className="card qc-search">
-        <div className="field qc-date"><label htmlFor="rf">From</label><input id="rf" className="input" type="date" value={from} min={minDate} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></div>
-        <div className="field qc-date"><label htmlFor="rt">To</label><input id="rt" className="input" type="date" value={to} min={from} max={maxDate} onChange={(e) => e.target.value && setTo(e.target.value)} /></div>
-        <div className="seg">
-          {(['all', 'confirmed', 'tentative', 'edited'] as const).map((s) => (
-            <button key={s} className={status === s ? 'on' : ''} onClick={() => setStatus(s)} style={{ textTransform: 'capitalize' }}>{s}</button>
-          ))}
+
+      <div className="card report-filters">
+        <div className="report-presets">
+          {PRESETS.map((p) => {
+            const [a, b] = p.range()
+            return <button key={p.label} className={`btn small${f.from === a && f.to === b ? ' on' : ''}`} onClick={() => setF((x) => ({ ...x, from: a, to: b }))}>{p.label}</button>
+          })}
         </div>
-        <div className="qc-count"><b style={{ fontSize: 22 }}>{shown.length}</b> <span className="muted">bookings · {fmtMoney(total)} advance</span></div>
+        <div className="report-grid">
+          <div className="field">
+            <label htmlFor="rf-basis">Date means</label>
+            <select id="rf-basis" className="input" value={f.basis} onChange={(e) => set('basis', e.target.value as DateBasis)}>
+              <option value="event">Event date</option>
+              <option value="created">Date booking was made</option>
+              <option value="payment">Date advance was received</option>
+            </select>
+          </div>
+          <div className="field"><label htmlFor="rf-from">From</label><input id="rf-from" className="input" type="date" value={f.from} min={minDate} max={f.to} onChange={(e) => e.target.value && set('from', e.target.value)} /></div>
+          <div className="field"><label htmlFor="rf-to">To</label><input id="rf-to" className="input" type="date" value={f.to} min={f.from} max={maxDate} onChange={(e) => e.target.value && set('to', e.target.value)} /></div>
+          {select('hall', 'Hall', halls.map((h) => [h.id, h.name]))}
+          {select('slot', 'Slot', slots.map((s) => [s.start, s.label]))}
+          {select('status', 'Status', [['confirmed', 'Confirmed'], ['tentative', 'Tentative']])}
+          {select('event', 'Event type', events.map((e) => [e, e]))}
+          {select('createdBy', 'Created by', people.map((p) => [p, p]))}
+          {select('payment', 'Advance', [['none', 'No advance yet'], ['many', 'More than 1 payment'], ...receivers.map((r): [string, string] => [r, `Received by ${r}`])])}
+          {select('edited', 'Edited', [['yes', 'Edited'], ['no', 'Not edited']])}
+          <div className="field">
+            <label htmlFor="rf-group">Group by</label>
+            <select id="rf-group" className="input" value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>
+              {GROUPS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+            </select>
+          </div>
+          <div className="field"><label htmlFor="rf-search">Search</label><input id="rf-search" className="input" value={f.search} onChange={(e) => set('search', e.target.value)} placeholder="Customer, mobile, notes" /></div>
+        </div>
+        <div className="row">
+          <button className="btn small" onClick={() => { setF(blank()); setGroupBy('none') }}>Clear filters</button>
+        </div>
       </div>
-      <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
-        <table className="report">
-          <thead>
-            <tr>
-              <th>Date</th><th>Hall</th><th>Customer</th><th>Status</th><th>Advance</th><th>Created by</th><th>Last edit</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((b) => {
-              const last = b.edits[b.edits.length - 1]
-              return (
-                <tr key={b.ref} className="clickable" onClick={() => openView(b)}>
-                  <td data-label="Date">{fmtMedium(b.date)}<div className="sub">{fmtTime(b.start)} – {fmtTime(b.end)}</div></td>
-                  <td data-label="Hall">{b.hallName}</td>
-                  <td data-label="Customer">{b.customer}<div className="sub">{b.event}{b.guests ? ` · ${b.guests} guests` : ''}</div></td>
-                  <td data-label="Status"><StatusPill state={b.status} /></td>
-                  <td data-label="Advance">{b.advance ? fmtMoney(b.advance) : '—'}{b.payments.length > 1 && <div className="sub">{b.payments.length} payments</div>}</td>
-                  <td data-label="Created by">{b.createdBy}{b.createdAt && <div className="sub">{fmtStamp(b.createdAt)}</div>}</td>
-                  <td data-label="Last edit" className="wide">{last ? (<>{last.by}<div className="sub">{fmtStamp(last.at)} · {last.reason}</div>{b.edits.length > 1 && <div className="sub">{b.edits.length} edits</div>}</>) : '—'}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-        {!loading && shown.length === 0 && <div className="empty"><h3>No bookings</h3><p>Nothing matches this date range and filter.</p></div>}
+
+      <div className="grid-4 report-totals">
+        <div className="stat"><div className="label">Bookings</div><div className="value">{totals.count}</div><div className="hint">{totals.confirmed} confirmed · {totals.tentative} tentative</div></div>
+        <div className="stat"><div className="label">Advance received</div><div className="value">{fmtMoney(totals.advance)}</div><div className="hint">{totals.payments} payments</div></div>
+        <div className="stat"><div className="label">Guests</div><div className="value">{totals.guests.toLocaleString('en-IN')}</div><div className="hint">across these bookings</div></div>
+        <div className="stat"><div className="label">Edited</div><div className="value">{totals.edited}</div><div className="hint">bookings with a change</div></div>
       </div>
+
+      {groups.map((g) => (
+        <div className="card report-group" key={g.label} style={{ padding: 0, overflowX: 'auto' }}>
+          {groupBy !== 'none' && (
+            <div className="report-group-head">
+              <h3>{g.label}</h3>
+              <span className="muted">
+                {g.rows.length} bookings · {g.rows.filter((b) => b.status === 'confirmed').length} confirmed · {fmtMoney(advanceOf(g.rows, g.label))} advance
+              </span>
+            </div>
+          )}
+          <table className="report">
+            <thead>
+              <tr><th>Date</th><th>Hall</th><th>Customer</th><th>Status</th><th>Advance</th><th>Created by</th><th>Last edit</th></tr>
+            </thead>
+            <tbody>
+              {g.rows.map((b) => {
+                const last = b.edits[b.edits.length - 1]
+                return (
+                  <tr key={b.ref} className="clickable" onClick={() => openView(b)}>
+                    <td data-label="Date">{fmtMedium(b.date)}<div className="sub">{slotLabel(b.start)} · {fmtTime(b.start)} – {fmtTime(b.end)}</div></td>
+                    <td data-label="Hall">{b.hallName}</td>
+                    <td data-label="Customer">{b.customer}<div className="sub">{b.event}{b.guests ? ` · ${b.guests} guests` : ''}</div></td>
+                    <td data-label="Status"><StatusPill state={b.status} /></td>
+                    <td data-label="Advance">{b.advance ? fmtMoney(b.advance) : '—'}{b.payments.length > 1 && <div className="sub">{b.payments.length} payments</div>}</td>
+                    <td data-label="Created by">{b.createdBy}{b.createdAt && <div className="sub">{fmtStamp(b.createdAt)}</div>}</td>
+                    <td data-label="Last edit" className="wide">{last ? (<>{last.by}<div className="sub">{fmtStamp(last.at)} · {last.reason}</div>{b.edits.length > 1 && <div className="sub">{b.edits.length} edits</div>}</>) : '—'}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      ))}
+      {!loading && shown.length === 0 && <div className="card empty"><h3>No bookings</h3><p>Nothing matches these dates and filters.</p></div>}
     </>
   )
 }
