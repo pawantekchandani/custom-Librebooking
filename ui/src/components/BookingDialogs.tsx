@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useState, type FormEvent, type ReactNode } from 'react'
 import { addPayment, createBooking, deleteBooking, detailsOf, editBooking, type Booking, type Hall, type Payment, type Slot } from '../api'
-import { canApprove, canEdit, isAdmin, useSession } from '../auth'
+import { canApprove, canEdit, useSession } from '../auth'
 import { useData } from '../data'
 import { addDays, fmtLong, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
 import { Modal, StatusPill, holdState, useToast } from './ui'
@@ -194,8 +194,9 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
   const hold = holdState(b)
   const approver = canApprove(session.role)
   const own = b.bookedById === session.userId
-  // Only admin and owners cancel a confirmed booking. A tentative hold can be released by managers or by its creator.
-  const mayDelete = b.status === 'confirmed' ? isAdmin(session.role) : approver || own
+  // Owners cannot cancel or release anything. Only admin cancels a confirmed booking.
+  // A tentative hold can be released by admin, managers or its creator.
+  const mayDelete = session.role === 'owner' ? false : b.status === 'confirmed' ? session.role === 'admin' : approver || own
   const mayPay = approver || own
   const mayEdit = canEdit(session.role)
 

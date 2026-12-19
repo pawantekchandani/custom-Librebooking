@@ -15,6 +15,11 @@ RewriteRule ^[^/]+\.(md|json|lock|xml|neon|toml|cjs|mjs|ini|dist|txt|py|sh|yml)$
 # LibreBooking's own admin screens still reach its login with ?redirect=..., so only the bare page is redirected.
 RewriteCond %{QUERY_STRING} ^$
 RewriteRule ^Web/(index\.php)?$ / [R=302,L]
+# LibreBooking's own booking screens are closed: every booking change goes through the API,
+# where the Baithak rules (cancel, edit reason, one confirmed booking per slot) are checked.
+RewriteRule ^Web/(reservation|guest-reservation)\.php$ - [F,L]
+RewriteRule ^Web/ajax/reservation_(approve|checkin|delete|move|save|update|waitlist)\.php$ - [F,L]
+RewriteRule ^Web/admin/manage_(group_|resource_|schedule_)?reservations\.php$ - [F,L]
 # New UI: send unknown paths to the single-page app
 RewriteCond %{REQUEST_URI} !^/Web/
 RewriteCond %{REQUEST_FILENAME} !-f
