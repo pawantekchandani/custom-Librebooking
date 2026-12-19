@@ -32,6 +32,7 @@ HALLS = [
     ("Diamond", 250),
     ("Silver", 150),
     ("Cuba", 60),
+    ("Outdoor", 300),
 ]
 SLOTS = [("10:00", "16:00"), ("18:00", "23:00")]
 EVENTS = ["Wedding Reception", "Birthday Party", "Engagement", "Anniversary", "Corporate Lunch",
