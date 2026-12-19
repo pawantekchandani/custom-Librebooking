@@ -1,0 +1,853 @@
+:root {
+  --color-lines: #a6a6a6;
+  --reservable: #ffffff;
+  --unreservable: #cf9d9b;
+  --reserved: #4995e2;
+  --reservedMine: #6f9bae;
+  --reservedParticipating: #875cae;
+  --reservedPending: #f2dfbf;
+  --pasttime: #bdbdbd;
+  --hiliteReservation: #79bf40;
+  --label-text-on-light: #1a2b30;
+  --label-text-on-dark: #ffffff;
+}
+
+[data-bs-theme='default'] {
+  --primary: #2b6b6b;
+  --primary-hover: color-mix(in oklab, var(--primary) 80%, black);
+  --primary-disabled: color-mix(in oklab, var(--primary) 40%, white);
+  --text-color-btn: #ffffff;
+}
+
+[data-bs-theme='dimgray'] {
+  --primary: #4d5a5a;
+  --primary-hover: color-mix(in oklab, var(--primary) 80%, black);
+  --primary-disabled: color-mix(in oklab, var(--primary) 40%, white);
+  --text-color-btn: #ffffff;
+}
+
+[data-bs-theme='dark_red'] {
+  --primary: #6b2d3a;
+  --primary-hover: color-mix(in oklab, var(--primary) 80%, black);
+  --primary-disabled: color-mix(in oklab, var(--primary) 40%, white);
+  --text-color-btn: #ffffff;
+}
+
+[data-bs-theme='dark_green'] {
+  --primary: #0d4d2e;
+  --primary-hover: color-mix(in oklab, var(--primary) 80%, black);
+  --primary-disabled: color-mix(in oklab, var(--primary) 40%, white);
+  --text-color-btn: #ffffff;
+}
+
+[data-bs-theme='french_blue'] {
+  --primary: #0072b5;
+  --primary-hover: color-mix(in oklab, var(--primary) 80%, black);
+  --primary-disabled: color-mix(in oklab, var(--primary) 40%, white);
+  --text-color-btn: #ffffff;
+}
+
+[data-bs-theme='cake_blue'] {
+  --primary: #003873;
+  --primary-hover: #002042;
+  --primary-disabled: #909090;
+  --text-color-btn: #ffffff;
+}
+
+[data-bs-theme='orange'] {
+  --primary: #b05e2a;
+  --primary-hover: color-mix(in oklab, var(--primary) 80%, black);
+  --primary-disabled: color-mix(in oklab, var(--primary) 40%, white);
+  --text-color-btn: #ffffff;
+}
+
+body {
+  font-weight: 400;
+  font-style: normal;
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  background-color: #f6f6f4;
+  min-height: 100vh;
+}
+
+body[data-font='montserrat'] {
+  --app-font: 'Montserrat';
+}
+
+body[data-font='nunito'] {
+  --app-font: 'Nunito';
+}
+
+body[data-font='merriweather'] {
+  --app-font: 'Merriweather';
+}
+
+body[data-font='atkinson-hyperlegible'] {
+  --app-font: 'Atkinson Hyperlegible';
+}
+
+body:not([data-font='none']) {
+  font-family: var(--bs-body-font-family);
+  --bs-font-sans-serif: var(--app-font, 'Inter'), system-ui, sans-serif;
+  --bs-body-font-family: var(--bs-font-sans-serif);
+}
+
+footer {
+  margin-top: auto;
+}
+
+img.logo {
+  max-height: 50px;
+}
+
+/* Cap the login logo instead of stretching it, so square logos stay small */
+.login-icon img {
+  max-width: 50%;
+  max-height: 75px;
+}
+
+/* Inlined default logo: falls back to the brand color when the theme sets no --primary */
+.logo-svg {
+  --logo-base: var(--primary, #2b6b6b);
+}
+
+.logo-svg svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.logo.logo-svg svg {
+  width: auto;
+  height: 50px;
+}
+
+/* Same cap as .login-icon img: half the card, up to the logo's own 253px width */
+.login-icon .logo-svg {
+  width: 50%;
+  max-width: 253px;
+}
+
+/* Default logo: dark parts in the theme color, light parts and the swoosh in
+   lighter shades of it. Without relative color support the brand colors in
+   the SVG are kept. */
+@supports (color: oklch(from red l c h)) {
+  .logo-svg .lb-dark {
+    fill: var(--logo-base);
+  }
+
+  .logo-svg .lb-stop-0 {
+    stop-color: var(--logo-base);
+  }
+
+  .logo-svg .lb-light {
+    fill: oklch(from var(--logo-base) calc(l + 0.22) calc(c * 1.2) h);
+  }
+
+  .logo-svg .lb-stop-1 {
+    stop-color: oklch(from var(--logo-base) calc(l + 0.14) calc(c * 1.2) h);
+  }
+
+  .logo-svg .lb-stop-2 {
+    stop-color: oklch(from var(--logo-base) calc(l + 0.29) calc(c * 1.2) h);
+  }
+}
+
+.dropdown-item:hover,
+.dropdown-item:focus,
+.dropdown-item:focus-visible {
+  color: var(--text-color-btn);
+  background-color: var(--primary);
+}
+
+.nav-link:hover {
+  color: var(--primary-hover) !important;
+}
+
+.dropdown-menu {
+  --bs-dropdown-link-active-bg: var(--primary);
+  font-size: 12px;
+}
+
+.page-link {
+  color: var(--primary);
+  border: var(--bs-pagination-border-width) solid var(--primary);
+}
+
+.active > .page-link,
+.page-link.active {
+  z-index: 3;
+  color: var(--bs-pagination-active-color);
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+
+.page-link:hover {
+  background-color: var(--primary-hover);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.page-link:focus {
+  color: var(--primary) !important;
+}
+
+.disabled > .page-link {
+  border-color: var(--primary);
+}
+
+.btn-primary {
+  --bs-btn-bg: var(--primary);
+  --bs-btn-border-color: var(--primary-hover);
+  --bs-btn-hover-bg: var(--primary-hover);
+  --bs-btn-hover-border-color: var(--primary);
+  --bs-btn-active-bg: var(--primary);
+  --bs-btn-active-border-color: var(--primary);
+  --bs-btn-focus-border-color: var(--primary);
+}
+
+.btn-outline-primary {
+  --bs-btn-border-color: var(--primary);
+  --bs-btn-color: var(--primary);
+  --bs-btn-hover-bg: var(--primary-hover);
+  --bs-btn-active-bg: var(--primary);
+  --bs-btn-hover-border-color: var(--primary);
+  --bs-btn-active-border-color: var(--primary);
+}
+
+.btn.disabled,
+.btn:disabled,
+fieldset:disabled .btn {
+  background-color: var(--primary-disabled);
+  border-color: var(--primary-disabled);
+}
+
+.link-primary {
+  color: var(--primary) !important;
+  text-decoration: none;
+}
+
+.link-primary:hover,
+.link-primary:focus {
+  color: var(--primary-hover) !important;
+}
+
+.bg-primary {
+  background-color: var(--primary) !important;
+}
+
+.bg-primary-opacity {
+  background-color: var(--primary) !important;
+  --bs-bg-opacity: 0.5 !important;
+}
+
+.form-check-input:checked {
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+
+.form-check-input.is-valid:checked,
+.was-validated .form-check-input:valid:checked {
+  background-color: var(--primary);
+}
+
+.has-error .checkbox,
+.has-error .checkbox-inline,
+.has-error .control-label,
+.has-error .help-block,
+.has-error .radio,
+.has-error .radio-inline,
+.has-error.checkbox label,
+.has-error.checkbox-inline label,
+.has-error.radio label,
+.has-error.radio-inline label {
+  color: var(--bs-danger);
+}
+
+.wait-box {
+  display: none;
+  text-align: center;
+  top: 15%;
+  position: relative;
+  padding: 20px;
+  border: 1px solid #585754;
+}
+
+.inlineUpdate,
+.changeScheduleAdmin {
+  cursor: pointer;
+}
+
+.accordion-button.collapsed {
+  background: #ffffff;
+  color: var(--primary) !important;
+}
+
+.accordion-button:not(.collapsed) {
+  background: var(--bs-secondary-bg);
+  color: var(--primary) !important;
+}
+
+.accordion-button:hover {
+  background: var(--bs-secondary-bg);
+  color: var(--primary) !important;
+}
+
+.accordion-header {
+  background: var(--bs-secondary-bg);
+  color: var(--primary) !important;
+}
+
+.accordion-header:has(.accordion-icon-container.collapsed) {
+  background: #ffffff;
+  color: var(--primary) !important;
+}
+
+.accordion-header:hover {
+  background: var(--bs-secondary-bg) !important;
+  color: var(--primary) !important;
+}
+
+.accordion-footer button {
+  min-width: 150px;
+}
+
+.noImage {
+  min-height: 100px;
+}
+
+.timespan {
+  --bs-bg-opacity: 0.2;
+}
+
+.upcomingReservationsDashboard .reservation.hover {
+  cursor: pointer;
+  background-color: #eaf2f2;
+  color: #222;
+}
+
+.upcomingReservationsDashboard .reservation.clicked {
+  cursor: pointer;
+  background-color: #f0f0f0;
+}
+
+.upcomingReservationsDashboard .reservation.pending {
+  background-color: var(--reservedPending);
+}
+
+.upcomingReservationsDashboard .reservation.pending.hover,
+.upcomingReservationsDashboard .reservation.pending.clicked {
+  background-color: #eac995;
+}
+
+.page-search-availability #repeatDiv label {
+  min-width: 80px;
+}
+
+.select2-container--default .select2-selection--multiple {
+  border: 1px solid var(--bs-border-color);
+}
+
+.select2-container--default.select2-container--focus .select2-selection--multiple {
+  border: solid var(--bs-border-color) 1px;
+}
+
+.select2-container--default .select2-results__option--highlighted.select2-results__option--selectable {
+  background-color: var(--primary);
+}
+
+.ui-widget {
+  font-family: inherit !important;
+}
+
+.ui-autocomplete {
+  z-index: 5000;
+}
+
+.enforce-days-inner {
+  min-width: 420px;
+  white-space: nowrap;
+}
+
+.updateCustomAttribute,
+.reservation-list-dates div {
+  min-width: 240px;
+}
+
+#reservationTable tr.editable td {
+  cursor: pointer;
+}
+
+.form-control.dateinput {
+  width: 120px;
+}
+
+.form-select.dateinput {
+  width: 90px;
+}
+
+#add-blackout-panel label,
+#editRecurrenceModal label,
+#blackoutReasonLabel {
+  min-width: 90px;
+}
+
+.carousel-indicators [data-bs-target] {
+  background-color: var(--primary);
+}
+
+span.searchclear,
+span.searchclear-label {
+  position: absolute;
+  right: 8px;
+  top: 55%;
+  transform: translateY(-50%);
+  color: #666;
+  font-size: 1.2em;
+  background: transparent;
+  padding-left: 3px;
+  cursor: pointer;
+}
+
+#deleteCustomLayoutDialog,
+#confirmCreateSlotDialog {
+  display: none;
+  background-color: #f9f9f9;
+  border-color: #bcbcbc;
+  position: absolute;
+  z-index: 2;
+  padding: 12px;
+}
+
+#button-up {
+  width: 50px;
+  height: 50px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 20px;
+  position: fixed;
+  bottom: 30px;
+  right: 30px;
+  cursor: pointer;
+  transition: all 300ms ease;
+  transform: scale(0);
+  z-index: 1050;
+  opacity: 0.9;
+}
+
+#button-up:hover {
+  transform: scale(1.2) !important;
+  border-color: rgb(0 0 0 / 0.1);
+}
+
+#resourceGroupsContainer {
+  display: none;
+  width: 200px;
+  height: 300px;
+  z-index: 200;
+  position: absolute;
+  overflow: scroll;
+}
+
+.dropzone {
+  position: relative;
+  height: 85px;
+  width: 100%;
+}
+
+.dropzone div {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.dropzone [type='file'] {
+  cursor: pointer;
+  position: absolute;
+  opacity: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 100%;
+  width: 100%;
+}
+
+.dropzone img {
+  max-width: 95%;
+  max-height: 80px;
+}
+
+#dayDialog,
+#deleteCustomLayoutDialog,
+#confirmCreateSlotDialog {
+  background-color: #f9f9f9;
+  border-color: #bcbcbc;
+  position: absolute;
+  z-index: 2;
+  padding: 12px;
+}
+
+#dayDialog a,
+#deleteCustomLayoutDialog a,
+#confirmCreateSlotDialog a {
+  padding: 0 5px;
+}
+
+#changeLayoutDialog textarea {
+  width: 300px;
+  height: 375px;
+}
+
+.slotWizard input {
+  width: 80px;
+}
+
+#addedGroups a {
+  text-decoration: none;
+  color: var(--bs-danger);
+}
+
+#addedGroups a::before {
+  content: '\F628';
+  font-family: 'bootstrap-icons';
+}
+
+#removedGroups a {
+  text-decoration: none;
+  color: var(--bs-success);
+}
+
+#removedGroups a::before {
+  content: '\F4FC';
+  font-family: 'bootstrap-icons';
+}
+
+.announcement a,
+.announcement a:visited {
+  color: var(--primary);
+}
+
+.resource-draggable {
+  cursor: move;
+  border: solid 1px transparent;
+  padding: 3px;
+}
+
+.resource-draggable:hover {
+  border: dotted 1px #666;
+}
+
+.drop-resource {
+  background-color: #fffcd3;
+}
+
+.jqtree-tree a,
+.jqtree-tree li a {
+  text-decoration: none;
+  cursor: pointer;
+  color: #000;
+}
+
+.jqtree-tree,
+.jqtree-tree li {
+  list-style: none;
+}
+
+ul.jqtree-tree .group-resource .jqtree-title {
+  color: #111111;
+}
+
+#manage-resource-groups-container {
+  max-width: 700px;
+}
+
+.availability-highlighter {
+  position: absolute;
+  background-color: rebeccapurple;
+  opacity: 0.25;
+}
+
+.opening {
+  cursor: pointer;
+}
+
+#userDetailsDiv,
+#resourceDetailsDiv {
+  max-width: 50%;
+  display: none;
+  position: absolute;
+  z-index: 99999;
+}
+
+#reservation-box label,
+#purchase label {
+  min-width: 50px;
+}
+
+input[type='text'].user-search {
+  width: 250px;
+}
+
+input.mid-number {
+  width: 70px !important;
+}
+
+#participantList,
+#inviteeList {
+  height: 100px;
+  overflow-y: auto;
+}
+
+.blackouts-edit-resources {
+  max-height: 250px;
+  overflow-y: scroll;
+}
+
+.text-small {
+  font-size: 0.5rem;
+}
+
+#page-resource-display-resource table.reservations td {
+  font-size: 1.1em;
+}
+
+#page-resource-display-resource .date-picker {
+  position: absolute;
+  top: 72px;
+  z-index: 500;
+}
+
+.social-login a {
+  min-width: 250px;
+}
+
+#panelCustomReport label {
+  min-width: 130px;
+}
+
+.respopup-tooltip .tooltip-inner {
+  font-size: 14px;
+  min-width: 450px;
+  text-align: left;
+}
+
+.resourceName {
+  background-color: var(--primary);
+  color: var(--text-color-btn);
+}
+
+.resourceName a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.reserveButton .btn {
+  color: var(--text-color-btn);
+}
+
+.repeat-date-list {
+  min-height: 40px;
+}
+
+.no-show {
+  display: none !important;
+}
+
+.trumbowyg-editor p,
+.notesValue p,
+.descriptionValue p {
+  margin: 0;
+}
+
+.trumbowyg-modal-submit {
+  background-color: var(--primary) !important;
+  color: var(--text-color-btn) !important;
+}
+
+.descriptionValue a,
+.descriptionContent a,
+.notesValue a,
+.noteContent a,
+.announcement a,
+.announcementText a,
+.announcementContent a,
+.trumbowyg-editor a {
+  color: var(--primary);
+}
+
+.editable-container.editable-popup {
+  max-width: 50% !important;
+}
+
+.editable-input {
+  max-width: 90%;
+}
+
+#entityChoices,
+#editEntityChoices {
+  display: none;
+  min-width: 150px;
+  border: solid 1px #e2e2e2;
+  padding: 10px;
+  max-height: 400px;
+  overflow-x: auto;
+  overflow-y: visible;
+  position: absolute;
+  z-index: 10000;
+  background-color: #f5f5f5;
+  -moz-box-shadow: 0px 0px 3px 0px #ccc;
+  -webkit-box-shadow: 0px 0px 3px 0px #ccc;
+  box-shadow: 0px 0px 3px 0px #ccc;
+}
+
+#entityChoices li,
+#editEntityChoices li {
+  list-style: none;
+  font-size: 10pt;
+}
+
+.flatpickr-calendar {
+  margin: 0 auto;
+}
+
+.flatpickr-months .flatpickr-month {
+  background: var(--primary) !important;
+  color: var(--text-color-btn) !important;
+}
+
+.flatpickr-monthDropdown-months {
+  background-color: var(--primary);
+  color: #ffffff;
+}
+
+.flatpickr-monthDropdown-months option {
+  background-color: #ffffff;
+  color: #000000;
+}
+
+.flatpickr-weekdays {
+  background: var(--primary) !important;
+}
+
+span.flatpickr-weekday {
+  background: var(--primary) !important;
+  color: var(--text-color-btn) !important;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange,
+.flatpickr-day.selected.inRange,
+.flatpickr-day.startRange.inRange,
+.flatpickr-day.endRange.inRange,
+.flatpickr-day.selected:focus,
+.flatpickr-day.startRange:focus,
+.flatpickr-day.endRange:focus,
+.flatpickr-day.selected:hover,
+.flatpickr-day.startRange:hover,
+.flatpickr-day.endRange:hover,
+.flatpickr-day.selected.prevMonthDay,
+.flatpickr-day.startRange.prevMonthDay,
+.flatpickr-day.endRange.prevMonthDay,
+.flatpickr-day.selected.nextMonthDay,
+.flatpickr-day.startRange.nextMonthDay,
+.flatpickr-day.endRange.nextMonthDay {
+  background: var(--primary) !important;
+  color: var(--text-color-btn) !important;
+  border-color: var(--primary) !important;
+}
+
+.flatpickr-wrapper:has(.customAttribute) {
+  width: 100%;
+}
+
+.flatpickr-day.today {
+  border-color: var(--primary) !important;
+}
+
+.flatpickr-months .flatpickr-prev-month,
+.flatpickr-months .flatpickr-next-month {
+  fill: var(--text-color-btn) !important;
+}
+
+.fc .fc-button-primary {
+  background-color: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+
+.fc .fc-col-header-cell-cushion {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.fc .fc-daygrid-day-number {
+  color: var(--label-text-on-light);
+  text-decoration: none;
+}
+
+.fc .fc-daygrid-event-harness {
+  margin-bottom: 5px;
+}
+
+.fc-daygrid-event-dot,
+.fc .fc-list-event-dot {
+  display: none;
+}
+
+.fc-direction-ltr .fc-daygrid-event.fc-event-end,
+.fc-direction-rtl .fc-daygrid-event.fc-event-start {
+  padding: 2px 0.5em 2px 2px !important;
+  text-wrap: initial !important;
+}
+
+a.fc-event,
+a.fc-event:hover {
+  text-decoration: none;
+  border-color: var(--reservedMine);
+}
+
+.fc-event,
+.fc-event:hover {
+  transition: background 0.2s;
+}
+
+.fc-list-event.unreservable:hover,
+.fc-list-event.unreservable:hover td,
+.fc-event.unreservable:hover {
+  background-color: var(--unreservable) !important;
+}
+
+.fc-direction-ltr .fc-list-day-text,
+.fc-direction-rtl .fc-list-day-side-text,
+.fc-direction-ltr .fc-list-day-side-text,
+.fc-direction-rtl .fc-list-day-text {
+  color: var(--label-text-on-light);
+  text-decoration: none;
+}
+
+.fc-event:hover,
+.fc-list-event:hover,
+.fc-list-event:hover td {
+  background-color: color-mix(in srgb, var(--hiliteReservation) 85%, #fff 15%) !important;
+  text-decoration: none;
+}
+
+.fc-list-event a,
+.fc-list-event a:hover,
+.fc-list-event a:active,
+.fc-list-event a:focus {
+  text-decoration: none !important;
+}
+
+.fc-day-past {
+  background-color: var(--pasttime) !important;
+}
+
+.fc-timegrid-event-harness > .fc-timegrid-event {
+  inset: 0 -4px 0 0;
+}

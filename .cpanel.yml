@@ -1,0 +1,9 @@
+---
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home/d5tufj19l3xq/booking.baithakrestaurant.in/
+    - /bin/mkdir -p $DEPLOYPATH
+    - /bin/cp -R librebooking/. $DEPLOYPATH
+    - /bin/cp -R ui/dist/. $DEPLOYPATH
+    - /bin/cp deploy/htaccess ${DEPLOYPATH}.htaccess
+    - /bin/mkdir -p ${DEPLOYPATH}tpl_c ${DEPLOYPATH}uploads/images ${DEPLOYPATH}uploads/reservation

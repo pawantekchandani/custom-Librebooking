@@ -2,5 +2,7 @@
 .env*
 __pycache__/
 node_modules/
-dist/
+ui/node_modules/
 .DS_Store
+librebooking/config/config.php
+librebooking/tpl_c/*
