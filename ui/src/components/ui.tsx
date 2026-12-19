@@ -70,7 +70,7 @@ export function DatePager({ date, onChange, step = 1, label }: {
       <button className="btn icon-btn" onClick={() => onChange(addDays(date, -step))} aria-label="Previous">‹</button>
       <button className="btn" onClick={() => onChange(today())}>Today</button>
       <button className="btn icon-btn" onClick={() => onChange(addDays(date, step))} aria-label="Next">›</button>
-      <input className="input" type="date" value={date} onChange={(e) => e.target.value && onChange(e.target.value)} style={{ width: 190 }} />
+      <input className="input pager-date" type="date" value={date} onChange={(e) => e.target.value && onChange(e.target.value)} />
       {label !== '' && <h2 style={{ marginLeft: 8 }}>{label ?? fmtLong(date)}</h2>}
     </div>
   )

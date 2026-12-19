@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Fragment, useState } from 'react'
 import { DatePager, Legend } from '../components/ui'
 import { useData } from '../data'
@@ -26,7 +27,7 @@ export function WeekGrid() {
         <div style={{ fontSize: 18 }} className="muted">Free slots in these 7 days: <b style={{ fontSize: 28, color: 'var(--text)' }}>{free}</b></div>
       </div>
       <div className="card" style={{ padding: 16, overflowX: 'auto' }}>
-        <div className="week" style={{ gridTemplateColumns: `130px 90px repeat(${activeHalls.length}, minmax(130px, 1fr))`, minWidth: 760 }}>
+        <div className="week" style={{ '--halls': activeHalls.length } as React.CSSProperties}>
           <div /><div />
           {activeHalls.map((h) => <div key={h.id} className="h">{h.name}<div className="muted" style={{ fontWeight: 400, fontSize: 14 }}>{h.capacity} guests</div></div>)}
           {days.map((d, di) => (

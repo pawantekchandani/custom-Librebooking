@@ -169,7 +169,7 @@ export function SettingsStaff() {
         </div>
         <a className="btn gold" href={`${LB_ADMIN}/manage_users.php`} target="_blank" rel="noreferrer">Add staff ↗</a>
       </div>
-      <div className="grid-4" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', marginBottom: 20 }}>
+      <div className="grid-4" style={{ marginBottom: 20 }}>
         {(['staff', 'manager', 'owner', 'admin'] as Role[]).map((r) => (
           <div key={r} className="stat"><div className="label" style={{ textTransform: 'capitalize' }}>{r}</div><div style={{ fontSize: 17, marginTop: 6 }}>{ROLE_TEXT[r]}</div></div>
         ))}

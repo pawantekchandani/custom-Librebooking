@@ -58,7 +58,7 @@ a { color: inherit; }
 button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- Layout ---------- */
-.app { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
+.app { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; }
 .sidebar {
   background: var(--maroon-900);
   color: #f3e9e1;
@@ -89,7 +89,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sidebar .me button { all: unset; cursor: pointer; color: #b9a69b; font-size: 15px; margin-top: 6px; }
 .sidebar .me button:hover { color: #fff; }
 
-.main { padding: 32px 40px 60px; max-width: 1280px; width: 100%; }
+.main { padding: 32px 40px 60px; max-width: 1280px; width: 100%; min-width: 0; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
 .page-head p { color: var(--text-2); margin-top: 4px; font-size: 17px; }
 
@@ -182,8 +182,17 @@ textarea.input { height: 90px; padding: 12px 14px; resize: vertical; }
 
 .toast { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); background: var(--maroon-900); color: #fff; padding: 14px 22px; border-radius: 12px; font-size: 17px; box-shadow: var(--shadow-lg); z-index: 60; }
 
+/* ---------- Check a date ---------- */
+.qc-search { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 22px; }
+.qc-date { min-width: 220px; }
+.qc-guests { width: 200px; }
+.qc-count { margin-left: auto; text-align: right; }
+.hall-row { display: grid; grid-template-columns: 230px 1fr 1fr; gap: 16px; align-items: center; }
+.next7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.pager-date { width: 190px; }
+
 /* ---------- Week grid ---------- */
-.week { display: grid; gap: 6px; }
+.week { display: grid; gap: 6px; grid-template-columns: 130px 90px repeat(var(--halls), minmax(130px, 1fr)); min-width: 760px; }
 .week .h { font-size: 16px; font-weight: 600; text-align: center; padding: 8px 4px; }
 .week .day { display: flex; flex-direction: column; justify-content: center; padding: 6px 8px; }
 .week .day strong { font-size: 18px; }
@@ -229,4 +238,58 @@ textarea.input { height: 90px; padding: 12px 14px; resize: vertical; }
   .grid-2, .grid-4 { grid-template-columns: 1fr 1fr; }
   .login { grid-template-columns: 1fr; }
   .login .art { padding: 32px; }
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 640px) {
+  :root { font-size: 16px; }
+  h1 { font-size: 25px; }
+  h2 { font-size: 19px; }
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { gap: 6px 10px; padding: 8px 12px; }
+  .sidebar .brand { order: 1; }
+  .sidebar .me { order: 2; margin-left: auto; }
+  .sidebar .me strong { font-size: 15px; }
+  .nav { order: 3; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px 4px; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a { flex: none; padding: 7px 12px; font-size: 15px; }
+  .main { padding: 16px 12px 40px; }
+  .page-head { margin-bottom: 16px; align-items: flex-start; }
+  .page-head p { font-size: 15px; }
+  .card { padding: 14px; }
+  .grid-2 { grid-template-columns: 1fr; gap: 12px; }
+  .grid-4 { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { padding: 14px; }
+  .stat .value { font-size: 30px; }
+  .row { flex-wrap: wrap; gap: 10px; }
+  .seg { max-width: 100%; overflow-x: auto; }
+  .seg button { padding: 0 12px; font-size: 15px; flex: none; }
+  .toolbar .btn, .btn { height: 44px; padding: 0 14px; }
+  .pager-date { width: auto; flex: 1 1 140px; min-width: 0; }
+  .qc-search { gap: 12px; }
+  .qc-date, .qc-guests { min-width: 0; width: auto; flex: 1 1 140px; }
+  .qc-count { margin-left: 0; text-align: left; flex: 1 1 100%; }
+  .hall-row { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hall-row > :first-child { grid-column: 1 / -1; }
+  .tile { min-height: 76px; padding: 10px 12px; }
+  .tile .t-main { font-size: 17px; }
+  .tile .t-top, .tile .t-sub { font-size: 13px; }
+  .week { grid-template-columns: 58px 54px repeat(var(--halls), minmax(104px, 1fr)); min-width: 0; gap: 4px; }
+  .week .day { padding: 4px 2px; }
+  .week .day strong { font-size: 16px; }
+  .week .day span, .week .h .muted { font-size: 13px; }
+  .cell { font-size: 14px; padding: 7px 8px; }
+  .next7 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .overlay { padding: 0; align-items: flex-end; }
+  .modal { border-radius: 18px 18px 0 0; max-height: 100vh; overflow-y: auto; }
+  .modal-head, .modal-body { padding-left: 16px; padding-right: 16px; }
+  .modal-foot { padding: 12px 16px 18px; }
+  .modal-foot .btn { flex: 1 1 auto; }
+  .kv { grid-template-columns: 100px 1fr; font-size: 16px; }
+  .toast { left: 12px; right: 12px; transform: none; bottom: 16px; text-align: center; }
+  .login .art { padding: 24px; gap: 18px; }
+  .login .art h1 { font-size: 30px; }
+  .login .art p { font-size: 16px; }
+  .login .art img { width: 160px; }
+  .login form { padding: 24px 16px; }
 }

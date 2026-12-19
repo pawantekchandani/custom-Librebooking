@@ -31,16 +31,16 @@ export function QuickCheck() {
         <Legend />
       </div>
 
-      <div className="card" style={{ display: 'flex', gap: 18, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 22 }}>
-        <div className="field" style={{ minWidth: 220 }}>
+      <div className="card qc-search">
+        <div className="field qc-date">
           <label htmlFor="qd">Event date</label>
           <input id="qd" className="input" type="date" value={date} min={today()} onChange={(e) => e.target.value && setDate(e.target.value)} style={{ height: 56, fontSize: 20 }} />
         </div>
-        <div className="field" style={{ width: 200 }}>
+        <div className="field qc-guests">
           <label htmlFor="qg">Guests</label>
           <input id="qg" className="input" inputMode="numeric" value={guests} onChange={(e) => setGuests(e.target.value.replace(/\D/g, ''))} placeholder="Any" style={{ height: 56, fontSize: 20 }} />
         </div>
-        <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
+        <div className="qc-count">
           <div className="muted">{fmtLong(date)}</div>
           <div style={{ fontSize: 34, fontWeight: 600, lineHeight: 1.2 }}>
             {loading ? '…' : freeCount} <span style={{ fontSize: 19, fontWeight: 400 }} className="muted">free {freeCount === 1 ? 'slot' : 'slots'}</span>
@@ -50,7 +50,7 @@ export function QuickCheck() {
 
       <div className="list">
         {fits.map((h) => (
-          <div key={h.id} className="card" style={{ display: 'grid', gridTemplateColumns: '230px 1fr 1fr', gap: 16, alignItems: 'center' }}>
+          <div key={h.id} className="card hall-row">
             <div>
               <div className="big-name">{h.name}</div>
               <div className="muted">Up to {h.capacity} guests</div>
@@ -70,7 +70,7 @@ export function QuickCheck() {
       </div>
 
       <h2 style={{ margin: '30px 0 12px' }}>Next 7 days</h2>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 10 }}>
+      <div className="next7">
         {nextDays.map(({ d, free }) => (
           <button key={d} className={`tile ${free ? 'free' : 'closed'}`} style={{ alignItems: 'center', cursor: 'pointer' }} onClick={() => setDate(d)}>
             <span className="t-top">{fmtWeekday(d)}</span>
