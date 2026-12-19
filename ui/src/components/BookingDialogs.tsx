@@ -194,9 +194,8 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
   const hold = holdState(b)
   const approver = canApprove(session.role)
   const own = b.bookedById === session.userId
-  // Owners cannot cancel or release anything. Only admin cancels a confirmed booking.
-  // A tentative hold can be released by admin, managers or its creator.
-  const mayDelete = session.role === 'owner' ? false : b.status === 'confirmed' ? session.role === 'admin' : approver || own
+  // Only the admin cancels a confirmed booking or releases a tentative one.
+  const mayDelete = session.role === 'admin'
   const mayPay = approver || own
   const mayEdit = canEdit(session.role)
 

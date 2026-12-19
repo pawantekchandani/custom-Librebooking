@@ -9,8 +9,8 @@
  * A booking is confirmed once it has an advance payment, and tentative until then.
  *
  * 1. A slot can have many tentative bookings, but nothing else once one booking in it is confirmed.
- * 2. Only admin can cancel a confirmed booking. Owners (the Owners group: employees) cannot cancel or release
- *    any booking, not even a tentative one.
+ * 2. Only the admin can cancel or release a booking, confirmed or tentative. Owners (the Owners group)
+ *    are employees: they are in Administrators but cannot cancel either.
  * 3. Every change to a booking needs an "Edit" line with a reason, and only admin and owners can edit.
  *    The one change without a reason is adding advance payments, which carry their own date and name.
  */
@@ -170,12 +170,8 @@ class BaithakBookingRules
     /** Rule 2. Returns an error text, or null when the delete is allowed. */
     public static function CheckDelete(WebServiceUserSession $session, string $ref): ?string
     {
-        if (self::IsOwner($session)) {
-            return 'Owners cannot cancel or release bookings. Ask the admin.';
-        }
-        $old = self::Stored($ref);
-        if ($old !== null && self::IsConfirmed($old['description']) && !$session->IsAdmin) {
-            return 'Only the admin can cancel a confirmed booking.';
+        if (!$session->IsAdmin || self::IsOwner($session)) {
+            return 'Only the admin can cancel or release a booking.';
         }
         return null;
     }

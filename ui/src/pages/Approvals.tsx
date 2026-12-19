@@ -15,6 +15,7 @@ export function Approvals() {
   const [filter, setFilter] = useState<Filter>('all')
   const [busy, setBusy] = useState('')
   const approver = canApprove(useSession().role)
+  const admin = useSession().role === 'admin' // only the admin releases holds
 
   const pending = bookings
     .filter((b) => b.status === 'tentative' && b.date >= today())
@@ -40,7 +41,7 @@ export function Approvals() {
       <div className="page-head">
         <div>
           <h1>Approvals</h1>
-          <p>{approver ? 'Tentative = no advance yet. Record the payment to confirm, or release the hold.' : 'Tentative = no advance yet. View only.'}</p>
+          <p>{admin ? 'Tentative = no advance yet. Record the payment to confirm, or release the hold.' : approver ? 'Tentative = no advance yet. Record the payment to confirm it.' : 'Tentative = no advance yet. View only.'}</p>
         </div>
         <div className="toolbar">
           <StatusPill state="tentative">{pending.length} tentative</StatusPill>
@@ -80,7 +81,7 @@ export function Approvals() {
                   {b.phone && (<><span>·</span><a href={`tel:${b.phone}`}>{b.phone}</a></>)}
                 </div>
                 {approver && <div className="toolbar">
-                  <button className="btn danger" onClick={() => release(b)} disabled={!!busy}>{busy === b.ref + 'release' ? 'Releasing…' : 'Release'}</button>
+                  {admin && <button className="btn danger" onClick={() => release(b)} disabled={!!busy}>{busy === b.ref + 'release' ? 'Releasing…' : 'Release'}</button>}
                   <button className="btn primary" onClick={() => openView(b)} disabled={!!busy}>Record payment</button>
                 </div>}
               </div>
