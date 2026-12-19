@@ -1,10 +1,12 @@
 # Baithak booking site (cPanel). Copied to the docroot as .htaccess by .cpanel.yml.
-AddHandler application/x-httpd-ea-php84 .php .php8 .phtml
+# LibreBooking 8 needs PHP 8.4+. On this host only alt-php 8.5 has the MySQL extensions.
+AddHandler application/x-httpd-alt-php85___lsphp .php .php8 .phtml
 DirectoryIndex index.html index.php
 Options -Indexes
 
 RewriteEngine On
-# Block LibreBooking folders and files that are not meant for the browser
+# Block dotfiles (except .well-known) and LibreBooking folders and files that are not meant for the browser
+RewriteRule (^|/)\.(?!well-known/) - [F,L]
 RewriteRule ^(config|lib|vendor|tpl|tpl_c|Domain|Jobs|Pages|Presenters|Controls|WebServices|src|database_schema|scripts|plugins|lang|phing-tasks)(/|$) - [F,L]
 RewriteRule ^[^/]+\.(md|json|lock|xml|neon|toml|cjs|mjs|ini|dist|txt|py|sh|yml)$ - [F,L]
 # New UI: send unknown paths to the single-page app
