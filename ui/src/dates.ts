@@ -44,3 +44,10 @@ export function fmtTime(hhmm: string): string {
 export function fmtMoney(n: number): string {
   return `₹${n.toLocaleString('en-IN')}`
 }
+
+/** "YYYY-MM-DD HH:MM" → "19 Dec, 2:05 pm". */
+export function fmtStamp(stamp: string): string {
+  const [d, t] = stamp.split(' ')
+  if (!d) return ''
+  return t ? `${fmtShort(d)}, ${fmtTime(t)}` : fmtShort(d)
+}

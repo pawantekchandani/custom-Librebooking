@@ -1,5 +1,4 @@
 import type { Booking, Hall, Slot } from '../api'
-import { canBook, useSession } from '../auth'
 import { useBookingDialogs } from '../components/BookingDialogs'
 import { holdState, type CellState } from '../components/ui'
 import { useData } from '../data'
@@ -24,17 +23,15 @@ export function useCell() {
 
 export function useOpenCell() {
   const { openNew, openView } = useBookingDialogs()
-  const bookable = canBook(useSession().role)
   return (cell: Cell, hall: Hall, date: string, slot: Slot, guests?: number) => {
     if (cell.booking) openView(cell.booking)
-    else if (cell.state === 'free' && bookable) openNew(hall, date, slot, guests)
+    else if (cell.state === 'free') openNew(hall, date, slot, guests)
   }
 }
 
 export function SlotTile({ hall, date, slot, guests }: { hall: Hall; date: string; slot: Slot; guests?: number }) {
   const cell = useCell()(hall, date, slot)
   const open = useOpenCell()
-  const bookable = canBook(useSession().role)
   const b = cell.booking
   const hold = b ? holdState(b) : 'none'
   return (
@@ -51,7 +48,7 @@ export function SlotTile({ hall, date, slot, guests }: { hall: Hall; date: strin
           </span>
         </>
       ) : (
-        <span className="t-main">{cell.state === 'free' ? (bookable ? 'Free · tap to book' : 'Free') : cell.reason}</span>
+        <span className="t-main">{cell.state === 'free' ? 'Free · tap to book' : cell.reason}</span>
       )}
     </button>
   )

@@ -13,6 +13,7 @@ import { DayBoard } from './pages/DayBoard'
 import { Login } from './pages/Login'
 import { QuickCheck } from './pages/QuickCheck'
 import { SettingsHalls, SettingsSlots, SettingsStaff } from './pages/Settings'
+import { Report } from './pages/Report'
 import { WeekGrid } from './pages/WeekGrid'
 
 function AppRoutes() {
@@ -30,6 +31,7 @@ function AppRoutes() {
             <Route path="week" element={<WeekGrid />} />
             {manager && <Route path="approvals" element={<Approvals />} />}
             {manager && <Route path="dashboard" element={<Dashboard />} />}
+            {manager && <Route path="report" element={<Report />} />}
             {admin && <Route path="settings/halls" element={<SettingsHalls />} />}
             {admin && <Route path="settings/slots" element={<SettingsSlots />} />}
             {admin && <Route path="settings/staff" element={<SettingsStaff />} />}

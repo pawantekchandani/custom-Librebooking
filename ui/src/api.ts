@@ -217,6 +217,18 @@ export async function getSlots(): Promise<Slot[]> {
 
 export type Status = 'tentative' | 'confirmed'
 
+export interface Payment {
+  date: string // YYYY-MM-DD the advance was received
+  amount: number
+  by: string // who recorded it
+}
+
+export interface EditEntry {
+  at: string // YYYY-MM-DD HH:MM (IST)
+  by: string
+  reason: string
+}
+
 export interface Booking {
   ref: string
   hallId: string
@@ -230,11 +242,15 @@ export interface Booking {
   phone: string
   guests: number
   event: string
-  advance: number
+  payments: Payment[]
+  advance: number // total of payments
   holdUntil: string // YYYY-MM-DD or ''
   notes: string
-  bookedBy: string
+  bookedBy: string // LibreBooking owner of the reservation
   bookedById: string
+  createdBy: string
+  createdAt: string // YYYY-MM-DD HH:MM or '' for older bookings
+  edits: EditEntry[]
 }
 
 interface RawReservation {
@@ -251,32 +267,79 @@ interface RawReservation {
   userId: string
 }
 
-const FIELDS = ['Customer', 'Phone', 'Guests', 'Event', 'Advance', 'Hold until', 'Notes'] as const
-
-// Booking details live in the reservation description as "Key: value" lines, so the
-// list endpoint returns everything in one call and LibreBooking's own screens still show them.
-export function parseDescription(desc: string | null): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const line of (desc ?? '').split('\n')) {
-    const i = line.indexOf(':')
-    if (i > 0) out[line.slice(0, i).trim()] = line.slice(i + 1).trim()
-  }
-  return out
+/** The editable part of a booking, as written to the reservation description. */
+export interface BookingDetails {
+  customer: string
+  phone: string
+  guests: number
+  event: string
+  payments: Payment[]
+  holdUntil: string
+  notes: string
+  createdBy: string
+  createdAt: string
+  edits: EditEntry[]
 }
 
-export function buildDescription(f: Partial<Record<(typeof FIELDS)[number], string | number>>): string {
-  return FIELDS.filter((k) => f[k] !== undefined && f[k] !== '')
-    .map((k) => `${k}: ${f[k]}`)
-    .join('\n')
+// Booking details live in the reservation description as "Key: value" lines, so the list
+// endpoint returns everything in one call and LibreBooking's own screens still show them.
+// "Payment" and "Edit" lines repeat; their parts are separated by " | ".
+const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, ' / ').replace(/\|/g, '/').trim()
+
+export function parseDescription(desc: string | null): { fields: Record<string, string>; payments: Payment[]; edits: EditEntry[]; created: { at: string; by: string } | null } {
+  const fields: Record<string, string> = {}
+  const payments: Payment[] = []
+  const edits: EditEntry[] = []
+  let created: { at: string; by: string } | null = null
+  for (const line of (desc ?? '').split('\n')) {
+    const i = line.indexOf(':')
+    if (i <= 0) continue
+    const key = line.slice(0, i).trim()
+    const value = line.slice(i + 1).trim()
+    const parts = value.split('|').map((p) => p.trim())
+    if (key === 'Payment') payments.push({ date: parts[0] ?? '', amount: Number(parts[1] ?? 0) || 0, by: parts[2] ?? '' })
+    else if (key === 'Edit') edits.push({ at: parts[0] ?? '', by: parts[1] ?? '', reason: parts.slice(2).join(' | ') })
+    else if (key === 'Created') created = { at: parts[0] ?? '', by: parts[1] ?? '' }
+    else fields[key] = value
+  }
+  return { fields, payments, edits, created }
+}
+
+export function buildDescription(d: BookingDetails): string {
+  const total = d.payments.reduce((a, p) => a + p.amount, 0)
+  const lines = [
+    `Customer: ${oneLine(d.customer)}`,
+    `Phone: ${d.phone}`,
+    `Guests: ${d.guests}`,
+    `Event: ${oneLine(d.event)}`,
+    `Advance: ${total}`,
+  ]
+  if (d.holdUntil) lines.push(`Hold until: ${d.holdUntil}`)
+  if (d.notes.trim()) lines.push(`Notes: ${oneLine(d.notes)}`)
+  if (d.createdBy) lines.push(`Created: ${d.createdAt} | ${oneLine(d.createdBy)}`)
+  for (const p of d.payments) lines.push(`Payment: ${p.date} | ${p.amount} | ${oneLine(p.by)}`)
+  for (const e of d.edits) lines.push(`Edit: ${e.at} | ${oneLine(e.by)} | ${oneLine(e.reason)}`)
+  return lines.join('\n')
 }
 
 const istDate = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' })
 const istTime = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false })
 
+/** Current IST time as "YYYY-MM-DD HH:MM". */
+export function nowStamp(): string {
+  const n = new Date()
+  return `${istDate.format(n)} ${istTime.format(n)}`
+}
+
 function toBooking(r: RawReservation): Booking {
   const s = new Date(r.startDate)
   const e = new Date(r.endDate)
-  const d = parseDescription(r.description)
+  const { fields: d, payments: listed, edits, created } = parseDescription(r.description)
+  const bookedBy = `${r.firstName} ${r.lastName}`.trim()
+  // Older bookings have only a total "Advance" line and no dated payments.
+  const legacy = Number(d['Advance'] ?? 0)
+  const payments = listed.length ? listed : legacy > 0 ? [{ date: '', amount: legacy, by: '' }] : []
+  const advance = payments.reduce((a, p) => a + p.amount, 0)
   return {
     ref: r.referenceNumber,
     hallId: String(r.resourceId),
@@ -286,16 +349,20 @@ function toBooking(r: RawReservation): Booking {
     end: istTime.format(e),
     title: r.title,
     // Business rule: a booking is confirmed once any advance is received, tentative until then.
-    status: Number(d['Advance'] ?? 0) > 0 ? 'confirmed' : 'tentative',
+    status: advance > 0 ? 'confirmed' : 'tentative',
     customer: d['Customer'] ?? r.title,
     phone: d['Phone'] ?? '',
     guests: Number(d['Guests'] ?? 0),
     event: d['Event'] ?? '',
-    advance: Number(d['Advance'] ?? 0),
+    payments,
+    advance,
     holdUntil: d['Hold until'] ?? '',
     notes: d['Notes'] ?? '',
-    bookedBy: `${r.firstName} ${r.lastName}`.trim(),
+    bookedBy,
     bookedById: String(r.userId),
+    createdBy: created?.by || bookedBy,
+    createdAt: created?.at ?? '',
+    edits,
   }
 }
 
@@ -317,50 +384,64 @@ export interface NewBooking {
   phone: string
   guests: number
   event: string
-  advance: number
+  payments: Payment[]
   holdUntil: string
   notes: string
 }
 
 export async function createBooking(b: NewBooking, session: Session) {
-  return request<{ referenceNumber: string; isPendingApproval: boolean }>('POST', '/Reservations/', {
+  return request<{ referenceNumber: string }>('POST', '/Reservations/', {
     resourceId: Number(b.hallId),
     startDateTime: `${b.date}T${b.slot.start}:00${TZ_OFFSET}`,
     endDateTime: `${b.date}T${b.slot.end}:00${TZ_OFFSET}`,
     title: `${b.event} - ${b.customer}`,
-    description: buildDescription({
-      Customer: b.customer,
-      Phone: b.phone,
-      Guests: b.guests,
-      Event: b.event,
-      Advance: b.advance,
-      'Hold until': b.holdUntil,
-      Notes: b.notes,
-    }),
+    description: buildDescription({ ...b, createdBy: session.name, createdAt: nowStamp(), edits: [] }),
     userId: Number(session.userId),
     termsAccepted: true,
     allowParticipation: false,
   })
 }
 
-/** Records the advance on a booking. Any amount above zero makes it confirmed. */
-export async function recordPayment(b: Booking, amount: number) {
+/** Where and when a booking is. Changing these moves the booking. */
+export interface Placement {
+  hallId: string
+  date: string
+  start: string
+  end: string
+}
+
+/** Writes a booking back. Keeps the original owner, so "booked by" never changes. */
+export async function saveBooking(b: Booking, place: Placement, details: BookingDetails) {
   return request('POST', `/Reservations/${b.ref}?updateScope=this`, {
-    resourceId: Number(b.hallId),
-    startDateTime: `${b.date}T${b.start}:00${TZ_OFFSET}`,
-    endDateTime: `${b.date}T${b.end}:00${TZ_OFFSET}`,
-    title: b.title,
-    description: buildDescription({
-      Customer: b.customer,
-      Phone: b.phone,
-      Guests: b.guests,
-      Event: b.event,
-      Advance: amount,
-      Notes: b.notes,
-    }),
+    resourceId: Number(place.hallId),
+    startDateTime: `${place.date}T${place.start}:00${TZ_OFFSET}`,
+    endDateTime: `${place.date}T${place.end}:00${TZ_OFFSET}`,
+    title: `${details.event} - ${details.customer}`,
+    description: buildDescription(details),
     userId: Number(b.bookedById),
     termsAccepted: true,
     allowParticipation: false,
+  })
+}
+
+const placementOf = (b: Booking): Placement => ({ hallId: b.hallId, date: b.date, start: b.start, end: b.end })
+export const detailsOf = (b: Booking): BookingDetails => ({
+  customer: b.customer, phone: b.phone, guests: b.guests, event: b.event, payments: b.payments,
+  holdUntil: b.holdUntil, notes: b.notes, createdBy: b.createdBy, createdAt: b.createdAt, edits: b.edits,
+})
+
+/** Adds one advance payment. Any total above zero makes the booking confirmed. */
+export function addPayment(b: Booking, p: Payment) {
+  return saveBooking(b, placementOf(b), { ...detailsOf(b), payments: [...b.payments, p] })
+}
+
+/** Full edit by an owner or admin. The reason is logged with who made the change and when. */
+export function editBooking(b: Booking, place: Placement, details: Omit<BookingDetails, 'createdBy' | 'createdAt' | 'edits'>, by: string, reason: string) {
+  return saveBooking(b, place, {
+    ...details,
+    createdBy: b.createdBy,
+    createdAt: b.createdAt,
+    edits: [...b.edits, { at: nowStamp(), by, reason }],
   })
 }
 

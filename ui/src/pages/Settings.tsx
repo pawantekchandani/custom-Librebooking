@@ -7,7 +7,8 @@ import { useData } from '../data'
 import { fmtTime } from '../dates'
 
 // Admin screens of LibreBooking itself, for the few things its API cannot do.
-const LB_ADMIN = `${window.location.protocol}//${window.location.hostname}:8080/Web/admin`
+// LibreBooking's own admin screens. In the local Docker setup they are on port 8080; online they share this site.
+const LB_ADMIN = ['8090', '5173'].includes(window.location.port) ? `${window.location.protocol}//${window.location.hostname}:8080/Web/admin` : '/Web/admin'
 
 // ---------- Halls ----------
 
@@ -132,8 +133,8 @@ export function SettingsSlots() {
 
 const ROLE_TEXT: Record<Role, string> = {
   staff: 'Can book. Bookings start as tentative.',
-  manager: 'Can confirm, release and cancel bookings. Sees the dashboard.',
-  owner: 'Sees everything and changes settings. Cannot change bookings.',
+  manager: 'Records payments, releases and cancels bookings. Sees reports.',
+  owner: 'Everything, including editing bookings. Each edit needs a reason.',
   admin: 'Everything, plus halls, slots and staff.',
 }
 

@@ -43,9 +43,10 @@ export function useSession(): Session {
   return session
 }
 
-/** Can create, confirm, release or cancel bookings. Owners cannot. */
-export const canApprove = (role: Role) => role === 'manager' || role === 'admin'
-export const canBook = (role: Role) => role !== 'owner'
-/** Sees Approvals and Dashboard (owners read-only). */
+/** Can record payments on any booking, and release or cancel any booking. */
+export const canApprove = (role: Role) => role === 'manager' || role === 'admin' || role === 'owner'
+/** Can edit any booking (with a reason that is logged). */
+export const canEdit = (role: Role) => role === 'owner' || role === 'admin'
+/** Sees Approvals, Dashboard and Report. */
 export const canManage = (role: Role) => role === 'manager' || role === 'admin' || role === 'owner'
 export const isAdmin = (role: Role) => role === 'admin' || role === 'owner'
