@@ -31,7 +31,7 @@ function AppRoutes() {
             <Route path="day" element={<DayBoard />} />
             <Route path="week" element={<WeekGrid />} />
             {manager && <Route path="approvals" element={<Approvals />} />}
-            {manager && <Route path="dashboard" element={<Dashboard />} />}
+            {admin && <Route path="dashboard" element={<Dashboard />} />}
             {manager && <Route path="report" element={<Report />} />}
             {admin && <Route path="settings/halls" element={<SettingsHalls />} />}
             {admin && <Route path="settings/slots" element={<SettingsSlots />} />}

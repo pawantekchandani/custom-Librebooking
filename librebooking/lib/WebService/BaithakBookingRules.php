@@ -159,7 +159,7 @@ class BaithakBookingRules
     }
 
     /** True when the user is in the Owners group. */
-    private static function IsOwner(WebServiceUserSession $session): bool
+    public static function IsOwner(WebServiceUserSession $session): bool
     {
         return (bool)self::rows(
             'SELECT 1 FROM `user_groups` ug JOIN `groups` g ON g.group_id = ug.group_id WHERE ug.user_id = @user AND g.name = @name LIMIT 1',

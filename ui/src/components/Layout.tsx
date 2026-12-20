@@ -36,7 +36,7 @@ export function Layout() {
               <>
                 <div className="section">Manage</div>
                 <NavLink to="/approvals">Approvals {pending > 0 && <span className="count">{pending}</span>}</NavLink>
-                <NavLink to="/dashboard">Dashboard</NavLink>
+                {isAdmin(session.role) && <NavLink to="/dashboard">Dashboard</NavLink>}
                 <NavLink to="/report">Booking report</NavLink>
               </>
             )}

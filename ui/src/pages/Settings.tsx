@@ -133,8 +133,8 @@ export function SettingsSlots() {
 
 const ROLE_TEXT: Record<Role, string> = {
   staff: 'Can book. Bookings start as tentative.',
-  manager: 'Records payments. Sees reports. Cannot cancel or release bookings.',
-  owner: 'Everything except cancelling. Edits bookings; each edit needs a reason.',
+  manager: 'Records payments. Sees the booking report without money totals. Cannot cancel or release bookings.',
+  owner: 'Edits bookings (each edit needs a reason) and records payments. Cannot cancel, see the dashboard or money totals, or change settings.',
   admin: 'Everything, plus halls, slots and staff.',
 }
 

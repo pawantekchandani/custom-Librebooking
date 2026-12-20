@@ -49,4 +49,5 @@ export const canApprove = (role: Role) => role === 'manager' || role === 'admin'
 export const canEdit = (role: Role) => role === 'owner' || role === 'admin'
 /** Sees Approvals, Dashboard and Report. */
 export const canManage = (role: Role) => role === 'manager' || role === 'admin' || role === 'owner'
-export const isAdmin = (role: Role) => role === 'admin' || role === 'owner'
+/** Only the admin sees sales totals (dashboard) and settings. Owners are employees. */
+export const isAdmin = (role: Role) => role === 'admin'
