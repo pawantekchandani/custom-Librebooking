@@ -134,7 +134,7 @@ export function SettingsSlots() {
 const ROLE_TEXT: Record<Role, string> = {
   staff: 'Can book. Bookings start as tentative.',
   manager: 'Records payments. Sees the booking report without money totals. Cannot cancel or release bookings.',
-  owner: 'Edits bookings (each edit needs a reason) and records payments. Cannot cancel, see the dashboard or money totals, or change settings.',
+  supervisor: 'Edits bookings (each edit needs a reason) and records payments. Cannot cancel, see the dashboard or money totals, or change settings.',
   admin: 'Everything, plus halls, slots and staff.',
 }
 
@@ -171,7 +171,7 @@ export function SettingsStaff() {
         <a className="btn gold" href={`${LB_ADMIN}/manage_users.php`} target="_blank" rel="noreferrer">Add staff ↗</a>
       </div>
       <div className="grid-4" style={{ marginBottom: 20 }}>
-        {(['staff', 'manager', 'owner', 'admin'] as Role[]).map((r) => (
+        {(['staff', 'manager', 'supervisor', 'admin'] as Role[]).map((r) => (
           <div key={r} className="stat"><div className="label" style={{ textTransform: 'capitalize' }}>{r}</div><div style={{ fontSize: 17, marginTop: 6 }}>{ROLE_TEXT[r]}</div></div>
         ))}
       </div>
@@ -184,7 +184,7 @@ export function SettingsStaff() {
               <div className="muted">{u.userName} · {u.email}</div>
             </div>
             <div className="seg">
-              {(['staff', 'manager', 'owner', 'admin'] as Role[]).map((r) => (
+              {(['staff', 'manager', 'supervisor', 'admin'] as Role[]).map((r) => (
                 <button key={r} className={u.role === r ? 'on' : ''} disabled={!!busy || u.id === session.userId} onClick={() => u.role !== r && change(u, r)} style={{ textTransform: 'capitalize' }}>{r}</button>
               ))}
             </div>

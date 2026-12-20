@@ -77,10 +77,10 @@ $app->hook('slim.before.dispatch', function () use ($app, $server, $registry) {
         // The user the token belongs to, set by HandleSecureRequest above. A
         // browser session sent along with the request is not the API user.
         $userSession = $server->GetSession();
-        // Baithak: owners are employees. They are in Administrators so they can edit bookings, but
+        // Baithak: supervisors are employees. They are in Administrators so they can edit bookings, but
         // they cannot use admin-only routes, except reading (for example the user list).
         $method = $app->request()->getMethod();
-        if ($userSession->IsAdmin && BaithakBookingRules::IsOwner($userSession)
+        if ($userSession->IsAdmin && BaithakBookingRules::IsSupervisor($userSession)
             && ($registry->IsLimitedToAdmin($routeName) && $method !== 'GET' || str_starts_with((string)$routeName, 'BaithakApiToken'))) {
             $app->halt(RestResponse::FORBIDDEN_CODE, 'Only the admin can do this.');
         }

@@ -9,9 +9,9 @@
  * A booking is confirmed once it has an advance payment, and tentative until then.
  *
  * 1. A slot can have many tentative bookings, but nothing else once one booking in it is confirmed.
- * 2. Only the admin can cancel or release a booking, confirmed or tentative. Owners (the Owners group)
+ * 2. Only the admin can cancel or release a booking, confirmed or tentative. Supervisors (the Supervisors group)
  *    are employees: they are in Administrators but cannot cancel either.
- * 3. Every change to a booking needs an "Edit" line with a reason, and only admin and owners can edit.
+ * 3. Every change to a booking needs an "Edit" line with a reason, and only admin and supervisors can edit.
  *    The one change without a reason is adding advance payments, which carry their own date and name.
  */
 class BaithakBookingRules
@@ -137,7 +137,7 @@ class BaithakBookingRules
 
         if ($addedEdits === 1 && $sameOldEdits) {
             if (!$session->IsAdmin) {
-                return [RestResponse::FORBIDDEN_CODE, 'Only admin and owners can edit a booking.'];
+                return [RestResponse::FORBIDDEN_CODE, 'Only admin and supervisors can edit a booking.'];
             }
             $parts = array_map('trim', explode('|', substr(end($newEdits), 5)));
             if (mb_strlen($parts[2] ?? '') < self::MIN_REASON) {
@@ -158,19 +158,19 @@ class BaithakBookingRules
         return $slot ? [RestResponse::BAD_REQUEST_CODE, $slot] : null;
     }
 
-    /** True when the user is in the Owners group. */
-    public static function IsOwner(WebServiceUserSession $session): bool
+    /** True when the user is in the Supervisors group. */
+    public static function IsSupervisor(WebServiceUserSession $session): bool
     {
         return (bool)self::rows(
             'SELECT 1 FROM `user_groups` ug JOIN `groups` g ON g.group_id = ug.group_id WHERE ug.user_id = @user AND g.name = @name LIMIT 1',
-            ['@user' => (int)$session->UserId, '@name' => 'Owners']
+            ['@user' => (int)$session->UserId, '@name' => 'Supervisors']
         );
     }
 
     /** Rule 2. Returns an error text, or null when the delete is allowed. */
     public static function CheckDelete(WebServiceUserSession $session, string $ref): ?string
     {
-        if (!$session->IsAdmin || self::IsOwner($session)) {
+        if (!$session->IsAdmin || self::IsSupervisor($session)) {
             return 'Only the admin can cancel or release a booking.';
         }
         return null;

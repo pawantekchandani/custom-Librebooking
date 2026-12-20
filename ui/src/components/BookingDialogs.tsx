@@ -326,7 +326,7 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
   )
 }
 
-// ---------- Edit booking (owners and admin) ----------
+// ---------- Edit booking (supervisors and admin) ----------
 
 function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose: () => void }) {
   const session = useSession()

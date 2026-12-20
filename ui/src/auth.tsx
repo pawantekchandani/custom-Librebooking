@@ -44,10 +44,10 @@ export function useSession(): Session {
 }
 
 /** Can record payments on any booking, and release or cancel any booking. */
-export const canApprove = (role: Role) => role === 'manager' || role === 'admin' || role === 'owner'
+export const canApprove = (role: Role) => role === 'manager' || role === 'admin' || role === 'supervisor'
 /** Can edit any booking (with a reason that is logged). */
-export const canEdit = (role: Role) => role === 'owner' || role === 'admin'
+export const canEdit = (role: Role) => role === 'supervisor' || role === 'admin'
 /** Sees Approvals, Dashboard and Report. */
-export const canManage = (role: Role) => role === 'manager' || role === 'admin' || role === 'owner'
-/** Only the admin sees sales totals (dashboard) and settings. Owners are employees. */
+export const canManage = (role: Role) => role === 'manager' || role === 'admin' || role === 'supervisor'
+/** Only the admin sees sales totals (dashboard) and settings. Supervisors are employees. */
 export const isAdmin = (role: Role) => role === 'admin'

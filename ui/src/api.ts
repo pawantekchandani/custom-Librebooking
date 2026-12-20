@@ -11,7 +11,7 @@ export const SLOT_LIMIT = 20
 export const HALL_ORDER = ['Baithak', 'Silver', 'Diamond', 'Cuba', 'Outdoor']
 const hallRank = (name: string) => (HALL_ORDER.includes(name) ? HALL_ORDER.indexOf(name) : HALL_ORDER.length)
 
-export type Role = 'staff' | 'manager' | 'owner' | 'admin'
+export type Role = 'staff' | 'manager' | 'supervisor' | 'admin'
 
 export interface Session {
   token: string
@@ -95,7 +95,7 @@ interface UserResponse {
 
 export function roleFromGroups(groups: { name: string }[] | null | undefined): Role {
   const names = (groups ?? []).map((g) => g.name)
-  if (names.includes('Owners')) return 'owner'
+  if (names.includes('Supervisors')) return 'supervisor'
   if (names.includes('Administrators')) return 'admin'
   if (names.includes('Managers')) return 'manager'
   return 'staff'
@@ -452,7 +452,7 @@ export function addPayment(b: Booking, p: Payment) {
   return saveBooking(b, placementOf(b), { ...detailsOf(b), payments: [...b.payments, p] })
 }
 
-/** Full edit by an owner or admin. The reason is logged with who made the change and when. */
+/** Full edit by a supervisor or admin. The reason is logged with who made the change and when. */
 export function editBooking(b: Booking, place: Placement, details: Omit<BookingDetails, 'createdBy' | 'createdAt' | 'edits'>, by: string, reason: string) {
   return saveBooking(b, place, {
     ...details,
@@ -501,7 +501,7 @@ async function groupMembers(groupId: string): Promise<number[]> {
 
 export async function setRole(userId: string, role: Role) {
   const groups = (await request<{ groups: Group[] | null }>('GET', '/Groups/')).groups ?? []
-  const target: Record<string, boolean> = { Administrators: role === 'admin' || role === 'owner', Managers: role === 'manager', Owners: role === 'owner' }
+  const target: Record<string, boolean> = { Administrators: role === 'admin' || role === 'supervisor', Managers: role === 'manager', Supervisors: role === 'supervisor' }
   for (const g of groups.filter((x) => x.name in target)) {
     const members = new Set(await groupMembers(g.id))
     if (target[g.name]) members.add(Number(userId))
@@ -510,7 +510,7 @@ export async function setRole(userId: string, role: Role) {
   }
 }
 
-// ---------- API tokens (Baithak endpoints, admin and owners only) ----------
+// ---------- API tokens (Baithak endpoints, admin only) ----------
 
 export interface ApiToken {
   id: number

@@ -257,7 +257,7 @@ class ApiTokensResponse extends RestResponse
 }
 
 /**
- * Endpoints to manage tokens, for application administrators (Baithak admin and owners).
+ * Endpoints to manage tokens, for application administrators (the Baithak admin).
  * They need a normal sign-in session: a request made with an API token cannot manage tokens.
  */
 class ApiTokensWebService
