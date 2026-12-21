@@ -30,7 +30,7 @@
             <div class="table-responsive">
                 <table id="server-versions" class="table table-sm table-striped">
                     <tbody>
-                        <tr><th scope="row">LibreBooking</th><td>{$appVersion}</td></tr>
+                        <tr><th scope="row">Version</th><td>{$appVersion}</td></tr>
                         <tr><th scope="row">Database Schema</th><td>{$databaseSchemaVersion|escape}</td></tr>
                         <tr><th scope="row">Database Server</th><td>{$databaseServerVersion|escape}</td></tr>
                         <tr><th scope="row">Smarty</th><td>{$smartyVersion}</td></tr>

@@ -386,15 +386,6 @@
                                     <li id="navDataCleanup"><a class="dropdown-item"
                                             href="{$Path}admin/data_cleanup.php">{translate key="DataCleanup"}</a>
                                     </li>
-                                    {if isset($ShowNewVersion) && $ShowNewVersion}
-                                        <li>
-                                            <hr class="dropdown-divider">
-                                        </li>
-                                        <li id="navNewVersion" class="new-version">
-                                            <a class="dropdown-item"
-                                                href="https://github.com/LibreBooking/librebooking/releases">{translate key=WhatsNew}</a>
-                                        </li>
-                                    {/if}
                                 </ul>
                             </li>
                         {/if}
@@ -419,22 +410,7 @@
                                 </ul>
                             </li>
                         {/if}
-                        <li class="nav-item dropdown" id="navHelpDropdown">
-                            <a href="#" class="nav-link link-primary dropdown-toggle" role="button"
-                                data-bs-toggle="dropdown">{translate key="Help"}</a>
-                            <ul class="dropdown-menu  dropdown-menu-end">
-                                <li id="navHelp"><a class="dropdown-item"
-                                        href="https://librebooking.readthedocs.io/en/latest/">{translate key=Help}</a>
-                                </li>
-                                {if isset($CanViewAdmin) && $CanViewAdmin}
-                                    <li id="navHelpAdmin"><a class="dropdown-item"
-                                            href="https://librebooking.readthedocs.io/en/latest/ADMINISTRATION.html">{translate key=Administration}</a>
-                                    </li>
-                                {/if}
-                                <li id="navAbout"><a class="dropdown-item"
-                                        href="{$Path}help.php?ht=about">{translate key=About}</a></li>
-                            </ul>
-                        </li>
+                        {* Baithak: LibreBooking's Help menu (its docs and About page) is removed. *}
                         {if isset($LoggedIn) && $LoggedIn}
                             <li class="nav-item" id="navSignOut"><a class="nav-link link-primary"
                                     href="{$Path}logout.php">{translate key="SignOut"}</a></li>

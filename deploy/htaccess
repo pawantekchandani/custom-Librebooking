@@ -22,6 +22,8 @@ RewriteRule ^Web/(index\.php)?$ / [R=302,L]
 RewriteRule ^Web/(reservation|guest-reservation)\.php$ - [F,L]
 RewriteRule ^Web/ajax/reservation_(approve|checkin|delete|move|save|update|waitlist)\.php$ - [F,L]
 RewriteRule ^Web/admin/manage_(group_|resource_|schedule_)?reservations\.php$ - [F,L]
+# LibreBooking's own Help, About and Credits pages are closed (no LibreBooking branding).
+RewriteRule ^Web/(help|credits)\.php$ - [F,L]
 # New UI: send unknown paths to the single-page app
 RewriteCond %{REQUEST_URI} !^/Web/
 RewriteCond %{REQUEST_FILENAME} !-f

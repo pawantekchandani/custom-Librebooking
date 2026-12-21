@@ -6,8 +6,6 @@
 		{if $CompanyName neq ''}
 			<div class="mb-2"><a class="link-primary" href="{$CompanyUrl}">{$CompanyName}</a></div>
 		{/if}
-		<div><a class="link-primary" href="https://github.com/LibreBooking/librebooking">LibreBooking - GPLv3 -
-				{$DisplayVersion}</a></div>
 	</footer>
 
 	<div class="toast-container position-fixed bottom-0 end-0 p-3">
