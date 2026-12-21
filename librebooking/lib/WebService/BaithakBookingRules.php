@@ -5,7 +5,7 @@
  * so that no app or API token can get around them.
  *
  * Booking details live in the reservation description as "Key: value" lines.
- * "Payment: date | amount | by" and "Edit: time | by | reason" lines repeat.
+ * "Payment: date | amount | by | mode" and "Edit: time | by | reason" lines repeat.
  * A booking is confirmed once it has an advance payment, and tentative until then.
  *
  * 1. A slot can have many tentative bookings, but nothing else once one booking in it is confirmed.
@@ -124,11 +124,32 @@ class BaithakBookingRules
         return null;
     }
 
+    public const PAY_MODES = ['Cash', 'UPI', 'Bank transfer', 'Card', 'Cheque'];
+
+    /** Every new or changed payment line needs a payment mode. Unchanged lines saved before modes existed may stay without one. */
+    private static function ModeError(array $newPayments, array $oldPayments): ?string
+    {
+        foreach ($newPayments as $line) {
+            if (in_array($line, $oldPayments, true)) {
+                continue;
+            }
+            $parts = array_map('trim', explode('|', substr($line, 8)));
+            if (!in_array($parts[3] ?? '', self::PAY_MODES, true)) {
+                return 'Choose the payment mode (cash, UPI, bank transfer, card or cheque) for each payment.';
+            }
+        }
+        return null;
+    }
+
     public static function CheckCreate($request): ?string
     {
         $notes = self::NotesError($request->description ?? '');
         if ($notes !== null) {
             return $notes;
+        }
+        $mode = self::ModeError(self::Parse($request->description ?? '')[0], []);
+        if ($mode !== null) {
+            return $mode;
         }
         return self::SlotError(
             $request->resourceId ?? null,
@@ -151,6 +172,10 @@ class BaithakBookingRules
         }
         [$oldPay, $oldEdits, $oldOther] = self::Parse($old['description']);
         [$newPay, $newEdits, $newOther] = self::Parse($request->description ?? '');
+        $mode = self::ModeError($newPay, $oldPay);
+        if ($mode !== null) {
+            return [RestResponse::BAD_REQUEST_CODE, $mode];
+        }
         $start = self::utc($request->startDateTime ?? '');
         $end = self::utc($request->endDateTime ?? '');
         $resource = $request->resourceId ?? null;

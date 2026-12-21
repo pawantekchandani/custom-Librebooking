@@ -229,7 +229,12 @@ export interface Payment {
   date: string // YYYY-MM-DD the advance was received
   amount: number
   by: string // who recorded it
+  mode: PayMode | '' // '' on payments recorded before modes existed
 }
+
+export const PAY_MODES = ['Cash', 'UPI', 'Bank transfer', 'Card', 'Cheque'] as const
+export type PayMode = (typeof PAY_MODES)[number]
+const payModeOf = (v: string | undefined): PayMode | '' => (PAY_MODES as readonly string[]).includes(v ?? '') ? (v as PayMode) : ''
 
 export interface EditEntry {
   at: string // YYYY-MM-DD HH:MM (IST)
@@ -317,7 +322,7 @@ export function parseDescription(desc: string | null): { fields: Record<string, 
     const key = line.slice(0, i).trim()
     const value = line.slice(i + 1).trim()
     const parts = value.split('|').map((p) => p.trim())
-    if (key === 'Payment') payments.push({ date: parts[0] ?? '', amount: Number(parts[1] ?? 0) || 0, by: parts[2] ?? '' })
+    if (key === 'Payment') payments.push({ date: parts[0] ?? '', amount: Number(parts[1] ?? 0) || 0, by: parts[2] ?? '', mode: payModeOf(parts[3]) })
     else if (key === 'Edit') edits.push({ at: parts[0] ?? '', by: parts[1] ?? '', reason: parts.slice(2).join(' | ') })
     else if (key === 'Created') created = { at: parts[0] ?? '', by: parts[1] ?? '' }
     else fields[key] = value
@@ -341,7 +346,7 @@ export function buildDescription(d: BookingDetails): string {
   if (d.notes.trim()) lines.push(`Notes: ${oneLine(d.notes)}`)
   // Older bookings have no Created line; their creator comes from LibreBooking and is not written here.
   if (d.createdBy && d.createdAt) lines.push(`Created: ${d.createdAt} | ${oneLine(d.createdBy)}`)
-  for (const p of d.payments) lines.push(`Payment: ${p.date} | ${p.amount} | ${oneLine(p.by)}`)
+  for (const p of d.payments) lines.push(`Payment: ${p.date} | ${p.amount} | ${oneLine(p.by)}${p.mode ? ` | ${p.mode}` : ''}`)
   for (const e of d.edits) lines.push(`Edit: ${e.at} | ${oneLine(e.by)} | ${oneLine(e.reason)}`)
   return lines.join('\n')
 }
@@ -362,7 +367,7 @@ function toBooking(r: RawReservation): Booking {
   const bookedBy = `${r.firstName} ${r.lastName}`.trim()
   // Older bookings have only a total "Advance" line and no dated payments.
   const legacy = Number(d['Advance'] ?? 0)
-  const payments = listed.length ? listed : legacy > 0 ? [{ date: '', amount: legacy, by: '' }] : []
+  const payments = listed.length ? listed : legacy > 0 ? [{ date: '', amount: legacy, by: '', mode: '' as const }] : []
   const advance = payments.reduce((a, p) => a + p.amount, 0)
   const amount = Number(d['Amount'] ?? 0) || 0
   // "DJ: Yes | 15000" or "DJ: No". Older bookings have no DJ line.
@@ -554,9 +559,9 @@ export const detailsOf = (b: Booking): BookingDetails => ({
   holdUntil: b.holdUntil, notes: b.notes, createdBy: b.createdBy, createdAt: b.createdAt, edits: b.edits,
 })
 
-/** Adds one advance payment. Any total above zero makes the booking confirmed. */
-export function addPayment(b: Booking, p: Payment) {
-  return saveBooking(b, placementOf(b), { ...detailsOf(b), payments: [...b.payments, p] })
+/** Adds advance payments (one or more parts). Any total above zero makes the booking confirmed. */
+export function addPayments(b: Booking, p: Payment[]) {
+  return saveBooking(b, placementOf(b), { ...detailsOf(b), payments: [...b.payments, ...p] })
 }
 
 /** Full edit by a supervisor or admin. The reason is logged with who made the change and when. */

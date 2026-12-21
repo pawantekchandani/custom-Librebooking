@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { FILE_TYPES, addPayment, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, uploadFile, type Booking, type BookingFile, type Hall, type Payment, type Slot } from '../api'
+import { FILE_TYPES, PAY_MODES, addPayments, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, uploadFile, type Booking, type BookingFile, type Hall, type PayMode, type Payment, type Slot } from '../api'
 import { canApprove, canEdit, useSession } from '../auth'
 import { useData } from '../data'
 import { addDays, fmtLong, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
@@ -50,10 +50,11 @@ export const useBookingDialogs = () => useContext(Ctx)
 
 // ---------- Payment rows (shared by the new and edit forms) ----------
 
-interface PayRow { amount: string; date: string; by: string }
+// "old" marks a payment saved before payment modes existed: it may stay without a mode.
+interface PayRow { amount: string; date: string; by: string; mode: PayMode | ''; old?: boolean }
 
-const emptyRow = (by: string): PayRow => ({ amount: '', date: today(), by })
-const rowsOf = (payments: Payment[]): PayRow[] => payments.map((p) => ({ amount: String(p.amount), date: p.date, by: p.by }))
+const emptyRow = (by: string): PayRow => ({ amount: '', date: today(), by, mode: '' })
+const rowsOf = (payments: Payment[]): PayRow[] => payments.map((p) => ({ amount: String(p.amount), date: p.date, by: p.by, mode: p.mode, old: !p.mode }))
 const rowsTotal = (rows: PayRow[]) => rows.reduce((a, r) => a + (Number(r.amount) || 0), 0)
 
 /** Turns form rows into payments. Empty rows are skipped. Returns an error text when a row is wrong. */
@@ -65,7 +66,8 @@ function toPayments(rows: PayRow[]): Payment[] | string {
     if (!Number.isInteger(amount) || amount <= 0) return 'Each advance amount must be a whole number above 0.'
     if (!r.date) return 'Enter the date each advance was received.'
     if (r.date > today()) return 'An advance date cannot be in the future.'
-    out.push({ amount, date: r.date, by: r.by })
+    if (!r.mode && !r.old) return 'Choose the payment mode (cash, UPI, bank transfer, card or cheque) for each payment.'
+    out.push({ amount, date: r.date, by: r.by, mode: r.mode })
   }
   return out
 }
@@ -206,26 +208,30 @@ function BookingFiles({ bookingRef }: { bookingRef: string }) {
   )
 }
 
-function PaymentRows({ rows, setRows, by, amount }: { rows: PayRow[]; setRows: (r: PayRow[]) => void; by: string; amount: number }) {
-  const update = (i: number, k: 'amount' | 'date', v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: k === 'amount' ? v.replace(/\D/g, '') : v } : r)))
+function PaymentRows({ rows, setRows, by, amount, label = 'Advance received', paid = 0 }: { rows: PayRow[]; setRows: (r: PayRow[]) => void; by: string; amount: number; label?: string; paid?: number }) {
+  const update = (i: number, k: 'amount' | 'date' | 'mode', v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: k === 'amount' ? v.replace(/\D/g, '') : v } : r)))
   const total = rowsTotal(rows)
   return (
     <div className="pay-rows">
       <div className="pay-head">
-        <label>Advance received</label>
+        <label>{label}</label>
         <span className="muted">
           Total <b className={total > 0 ? 'pos' : ''}>{fmtMoney(total)}</b>
-          {amount > 0 && total > 0 && <> · Pending <b>{fmtMoney(Math.max(amount - total, 0))}</b></>}
+          {amount > 0 && total > 0 && <> · Pending <b>{fmtMoney(Math.max(amount - paid - total, 0))}</b></>}
         </span>
       </div>
       {rows.map((r, i) => (
         <div className="pay-row" key={i}>
           <input className="input" value={r.amount} onChange={(e) => update(i, 'amount', e.target.value)} inputMode="numeric" placeholder="Amount (₹)" aria-label={`Advance ${i + 1} amount`} />
           <input className="input" type="date" value={r.date} max={today()} onChange={(e) => update(i, 'date', e.target.value)} aria-label={`Advance ${i + 1} date`} />
+          <select className="input" value={r.mode} onChange={(e) => update(i, 'mode', e.target.value)} aria-label={`Advance ${i + 1} mode`}>
+            <option value="">{r.old ? 'Mode not recorded' : 'Mode…'}</option>
+            {PAY_MODES.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
           <button type="button" className="btn ghost icon-btn" onClick={() => setRows(rows.length > 1 ? rows.filter((_, j) => j !== i) : [emptyRow(by)])} aria-label={`Remove advance ${i + 1}`}>×</button>
         </div>
       ))}
-      <button type="button" className="btn small" onClick={() => setRows([...rows, emptyRow(by)])}>+ Add another payment</button>
+      <button type="button" className="btn small" onClick={() => setRows([...rows, emptyRow(by)])}>+ Add another part</button>
     </div>
   )
 }
@@ -356,7 +362,7 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
   const [mode, setMode] = useState<'view' | 'pay' | 'delete'>('view')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [pay, setPay] = useState<PayRow>(emptyRow(session.name))
+  const [pay, setPay] = useState<PayRow[]>([emptyRow(session.name)])
   const hold = holdState(b)
   const approver = canApprove(session.role)
   const own = b.bookedById === session.userId
@@ -367,17 +373,17 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
 
   async function run(kind: 'pay' | 'delete') {
     setErr('')
-    let payment: Payment | undefined
+    let payment: Payment[] | undefined
     if (kind === 'pay') {
-      const p = toPayments([pay])
+      const p = toPayments(pay)
       if (typeof p === 'string') return setErr(p)
       if (!p.length) return setErr('Enter the advance amount received.')
-      payment = p[0]
-      if (b.total > 0 && b.advance + payment.amount > b.total) return setErr(`The advance would be more than the total amount of ${fmtMoney(b.total)}.`)
+      payment = p
+      if (b.total > 0 && b.advance + rowsTotal(pay) > b.total) return setErr(`The advance would be more than the total amount of ${fmtMoney(b.total)}.`)
     }
     setBusy(true)
     try {
-      if (payment) await addPayment(b, payment)
+      if (payment) await addPayments(b, payment)
       else await deleteBooking(b.ref)
       await refresh()
       toast(payment ? (b.status === 'tentative' ? 'Advance recorded. Booking confirmed.' : 'Payment added.') : b.status === 'tentative' ? 'Tentative booking released.' : 'Booking cancelled.')
@@ -438,13 +444,13 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
           <div className="log-row" key={i}>
             <span>{p.date ? fmtMedium(p.date) : 'Date not recorded'}</span>
             <b>{fmtMoney(p.amount)}</b>
+            <span>{p.mode || <span className="muted">Mode not recorded</span>}</span>
             <span className="muted">{p.by ? `by ${p.by}` : ''}</span>
           </div>
         ))}
         {mode === 'pay' && (
-          <div className="pay-row" style={{ marginTop: 8 }}>
-            <input className="input" value={pay.amount} onChange={(e) => { setPay({ ...pay, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" placeholder="Amount (₹)" aria-label="Advance amount" autoFocus />
-            <input className="input" type="date" value={pay.date} max={today()} onChange={(e) => { setPay({ ...pay, date: e.target.value }); setErr('') }} aria-label="Advance date" />
+          <div style={{ marginTop: 8 }}>
+            <PaymentRows rows={pay} setRows={(r) => { setPay(r); setErr('') }} by={session.name} amount={b.total} paid={b.advance} label="New payment" />
           </div>
         )}
       </section>

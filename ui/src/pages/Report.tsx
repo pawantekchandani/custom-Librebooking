@@ -1,6 +1,6 @@
 import { isAdmin, useSession } from '../auth'
 import { useEffect, useMemo, useState } from 'react'
-import { getBookings, type Booking } from '../api'
+import { PAY_MODES, getBookings, type Booking } from '../api'
 import { useBookingDialogs } from '../components/BookingDialogs'
 import { StatusPill } from '../components/ui'
 import { useData, WINDOW_DAYS } from '../data'
@@ -9,7 +9,7 @@ import { addDays, fmtMedium, fmtMoney, fmtStamp, fmtTime, today, weekStart } fro
 /** Detailed booking report: date range, filters and group-by, with totals per group. */
 
 type DateBasis = 'event' | 'created' | 'payment'
-type GroupBy = 'none' | 'day' | 'week' | 'month' | 'hall' | 'slot' | 'status' | 'event' | 'createdBy' | 'paymentBy'
+type GroupBy = 'none' | 'day' | 'week' | 'month' | 'hall' | 'slot' | 'status' | 'event' | 'createdBy' | 'paymentBy' | 'payMode'
 
 const GROUPS: { id: GroupBy; label: string }[] = [
   { id: 'none', label: 'No grouping' },
@@ -22,6 +22,7 @@ const GROUPS: { id: GroupBy; label: string }[] = [
   { id: 'event', label: 'Event type' },
   { id: 'createdBy', label: 'Created by' },
   { id: 'paymentBy', label: 'Advance received by' },
+  { id: 'payMode', label: 'Payment mode' },
 ]
 
 const monthFmt = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
@@ -38,13 +39,14 @@ interface Filters {
   createdBy: string
   edited: string
   payment: string
+  payMode: string
   dj: string
   deco: string
   search: string
 }
 
 const blank = (): Filters => ({
-  basis: 'event', from: today(), to: addDays(today(), 44), hall: '', slot: '', status: '', event: '', createdBy: '', edited: '', payment: '', dj: '', deco: '', search: '',
+  basis: 'event', from: today(), to: addDays(today(), 44), hall: '', slot: '', status: '', event: '', createdBy: '', edited: '', payment: '', payMode: '', dj: '', deco: '', search: '',
 })
 
 const PRESETS: { label: string; range: () => [string, string] }[] = [
@@ -127,6 +129,7 @@ export function Report() {
       .filter((b) => !f.createdBy || b.createdBy === f.createdBy)
       .filter((b) => !f.edited || (f.edited === 'yes' ? b.edits.length > 0 : b.edits.length === 0))
       .filter((b) => !f.payment || (f.payment === 'none' ? b.payments.length === 0 : f.payment === 'many' ? b.payments.length > 1 : b.payments.some((p) => p.by === f.payment)))
+      .filter((b) => !f.payMode || b.payments.some((p) => (p.mode || 'none') === f.payMode))
       .filter((b) => !f.dj || (f.dj === 'yes') === b.dj)
       .filter((b) => !f.deco || (f.deco === 'yes') === b.deco)
       .filter((b) => matches(b, f.search))
@@ -160,6 +163,12 @@ export function Report() {
           for (const p of by) add(p, p, b)
           break
         }
+        case 'payMode': {
+          const modes = [...new Set(b.payments.map((p) => p.mode || 'Mode not recorded'))]
+          if (!modes.length) add('~none', 'No advance yet', b)
+          for (const p of modes) add(p, p, b)
+          break
+        }
       }
     }
     const keys = [...m.keys()].sort()
@@ -167,11 +176,13 @@ export function Report() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, groupBy, f.basis, f.from, f.to, slots, halls])
 
-  // Advance in a group: for "Advance received by", only that person's payments count.
+  // Advance in a group: for "Advance received by" and "Payment mode", only that group's payments count.
   const advanceOf = (rows: Booking[], label: string) =>
     groupBy === 'paymentBy'
       ? rows.reduce((a, b) => a + b.payments.filter((p) => (p.by || 'Not recorded') === label).reduce((x, p) => x + p.amount, 0), 0)
-      : rows.reduce((a, b) => a + b.advance, 0)
+      : groupBy === 'payMode'
+        ? rows.reduce((a, b) => a + b.payments.filter((p) => (p.mode || 'Mode not recorded') === label).reduce((x, p) => x + p.amount, 0), 0)
+        : rows.reduce((a, b) => a + b.advance, 0)
 
   const totals = {
     count: shown.length,
@@ -241,6 +252,7 @@ export function Report() {
           {select('dj', 'DJ', [['yes', 'DJ: Yes'], ['no', 'DJ: No']])}
           {select('deco', 'Decoration', [['yes', 'Decoration: Yes'], ['no', 'Decoration: No']])}
           {select('payment', 'Advance', [['none', 'No advance yet'], ['many', 'More than 1 payment'], ...receivers.map((r): [string, string] => [r, `Received by ${r}`])])}
+          {select('payMode', 'Payment mode', [...PAY_MODES.map((m): [string, string] => [m, m]), ['none', 'Mode not recorded']])}
           {select('edited', 'Edited', [['yes', 'Edited'], ['no', 'Not edited']])}
           <div className="field">
             <label htmlFor="rf-group">Group by</label>
@@ -272,7 +284,7 @@ export function Report() {
               <h3>{g.label}</h3>
               <span className="muted">
                 {g.rows.length} bookings · {g.rows.filter((b) => b.status === 'confirmed').length} confirmed{showMoney && ` · ${fmtMoney(advanceOf(g.rows, g.label))} advance`}
-                {showMoney && groupBy !== 'paymentBy' && <> · {fmtMoney(g.rows.reduce((a, b) => a + b.pending, 0))} pending · {fmtMoney(g.rows.filter((b) => b.status === 'tentative').reduce((a, b) => a + b.total, 0))} tentative business</>}
+                {showMoney && groupBy !== 'paymentBy' && groupBy !== 'payMode' && <> · {fmtMoney(g.rows.reduce((a, b) => a + b.pending, 0))} pending · {fmtMoney(g.rows.filter((b) => b.status === 'tentative').reduce((a, b) => a + b.total, 0))} tentative business</>}
               </span>
             </div>
           )}
