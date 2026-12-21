@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useState, type FormEvent, type ReactNode } from 'react'
-import { addPayment, createBooking, deleteBooking, detailsOf, editBooking, type Booking, type Hall, type Payment, type Slot } from '../api'
+import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { FILE_TYPES, addPayment, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, uploadFile, type Booking, type BookingFile, type Hall, type Payment, type Slot } from '../api'
 import { canApprove, canEdit, useSession } from '../auth'
 import { useData } from '../data'
 import { addDays, fmtLong, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
@@ -109,6 +109,103 @@ function AddOnFields({ name, value, onChange, id, placeholder }: { name: string;
   )
 }
 
+/** Words in a text, for the notes limit. */
+const wordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length
+const MAX_NOTE_WORDS = 1000
+
+/** The notes box with a word count. */
+function NotesField({ id, value, onChange, placeholder }: { id: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+  const n = wordCount(value)
+  return (
+    <div className="field">
+      <label htmlFor={id}>Notes</label>
+      <textarea id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} rows={4} />
+      <span className={n > MAX_NOTE_WORDS ? 'error-text' : 'muted'} style={{ fontSize: 13 }}>{n} / {MAX_NOTE_WORDS} words</span>
+    </div>
+  )
+}
+
+const fmtSize = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`)
+
+/** Files chosen in a form, before they are uploaded. "Add files" can be used again to add more. */
+function FilePicker({ files, setFiles, onError }: { files: File[]; setFiles: (f: File[]) => void; onError: (e: string) => void }) {
+  const add = (list: FileList | null) => {
+    const chosen = Array.from(list ?? [])
+    const bad = chosen.map(fileError).find(Boolean)
+    if (bad) onError(bad)
+    setFiles([...files, ...chosen.filter((f) => !fileError(f))])
+  }
+  return (
+    <div className="field">
+      <label>Files <span className="muted">(quotation, ID proof, menu, photos · up to 10 MB each)</span></label>
+      {files.map((f, i) => (
+        <div className="file-row" key={i}>
+          <span className="file-name">{f.name}</span><span className="muted">{fmtSize(f.size)}</span>
+          <button type="button" className="btn ghost icon-btn small" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>×</button>
+        </div>
+      ))}
+      <label className="btn small" style={{ alignSelf: 'flex-start' }}>
+        {files.length ? '+ Add more files' : '+ Add files'}
+        <input type="file" multiple hidden accept={FILE_TYPES.map((t) => `.${t}`).join(',')} onChange={(e) => { add(e.target.files); e.target.value = '' }} />
+      </label>
+    </div>
+  )
+}
+
+/** Uploads files one by one. Returns the names that failed. */
+async function uploadAll(ref: string, files: File[]): Promise<string[]> {
+  const failed: string[] = []
+  for (const f of files) {
+    try { await uploadFile(ref, f) } catch { failed.push(f.name) }
+  }
+  return failed
+}
+
+/** The files of a saved booking: open, add more, and (admin only) delete. */
+function BookingFiles({ bookingRef }: { bookingRef: string }) {
+  const session = useSession()
+  const [files, setFiles] = useState<BookingFile[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => { getFiles(bookingRef).then(setFiles).catch((e) => setErr((e as Error).message)) }, [bookingRef])
+  const add = async (list: FileList | null) => {
+    const chosen = Array.from(list ?? [])
+    const bad = chosen.map(fileError).find(Boolean)
+    setErr(bad ?? '')
+    const ok = chosen.filter((f) => !fileError(f))
+    if (!ok.length) return
+    setBusy(true)
+    const failed = await uploadAll(bookingRef, ok)
+    if (failed.length) setErr(`Could not upload: ${failed.join(', ')}.`)
+    setFiles(await getFiles(bookingRef).catch(() => files))
+    setBusy(false)
+  }
+  const remove = async (f: BookingFile) => {
+    if (!window.confirm(`Delete ${f.name}? This cannot be undone.`)) return
+    try { setFiles(await deleteFile(bookingRef, f.id)) } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <section className="detail-block">
+      <div className="pay-head"><h3>Files</h3>
+        <label className="btn small" aria-disabled={busy}>
+          {busy ? 'Uploading…' : '+ Add files'}
+          <input type="file" multiple hidden disabled={busy} accept={FILE_TYPES.map((t) => `.${t}`).join(',')} onChange={(e) => { add(e.target.files); e.target.value = '' }} />
+        </label>
+      </div>
+      {files === null && !err && <p className="muted">Loading files…</p>}
+      {files?.length === 0 && <p className="muted">No files attached.</p>}
+      {files?.map((f) => (
+        <div className="file-row" key={f.id}>
+          <button type="button" className="link file-name" onClick={() => openFile(bookingRef, f).catch((e) => setErr((e as Error).message))}>{f.name}</button>
+          <span className="muted">{fmtSize(f.size)} · {f.uploadedBy} · {fmtStamp(f.uploadedAt.slice(0, 16))}</span>
+          {session.role === 'admin' && <button type="button" className="btn ghost icon-btn small" aria-label={`Delete ${f.name}`} onClick={() => remove(f)}>×</button>}
+        </div>
+      ))}
+      {err && <p className="error-text" role="alert">{err}</p>}
+    </section>
+  )
+}
+
 function PaymentRows({ rows, setRows, by, amount }: { rows: PayRow[]; setRows: (r: PayRow[]) => void; by: string; amount: number }) {
   const update = (i: number, k: 'amount' | 'date', v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: k === 'amount' ? v.replace(/\D/g, '') : v } : r)))
   const total = rowsTotal(rows)
@@ -148,6 +245,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
   const [rows, setRows] = useState<PayRow[]>([emptyRow(session.name)])
   const [dj, setDj] = useState<AddOn>({ on: '', amount: '' })
   const [deco, setDeco] = useState<AddOn>({ on: '', amount: '' })
+  const [files, setFiles] = useState<File[]>([])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   // A slot that already has bookings: the user confirms the double booking before saving, and sees a warning after.
@@ -168,13 +266,16 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     if (typeof payments === 'string') return setErr(payments)
     const bad = amountError(f.amount, rowsTotal(rows), dj, deco)
     if (bad) return setErr(bad)
+    if (wordCount(f.notes) > MAX_NOTE_WORDS) return setErr(`Notes can have at most ${MAX_NOTE_WORDS} words.`)
     if (others.length && !askDouble) return setAskDouble(true)
     setBusy(true)
     try {
-      await createBooking({
+      const { referenceNumber } = await createBooking({
         hallId: hall.id, date, slot, customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10),
         guests, event: f.event, amount: amountOf(f.amount), dj: dj.on === 'yes', djAmount: addOnTotal(dj), deco: deco.on === 'yes', decoAmount: addOnTotal(deco), payments, holdUntil: f.holdUntil, notes: f.notes.trim(),
       }, session)
+      const failed = referenceNumber ? await uploadAll(referenceNumber, files) : files.map((x) => x.name)
+      if (failed.length) window.alert(`The booking is saved, but these files did not upload: ${failed.join(', ')}. Open the booking and add them again.`)
       await refresh()
       if (others.length) { setSaved(payments.length ? 'confirmed' : 'tentative'); setBusy(false); return }
       toast(payments.length ? 'Booking confirmed. Advance recorded.' : 'Saved as tentative. Record the advance to confirm it.')
@@ -232,7 +333,8 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
         <AddOnFields name="Decoration" id="new-deco" placeholder="20000" value={deco} onChange={(d) => { setDeco(d); setErr(''); setAskDouble(false) }} />
         {amountOf(f.amount) > 0 && addOnTotal(dj) + addOnTotal(deco) > 0 && <p className="muted">Total amount: <b>{fmtMoney(amountOf(f.amount) + addOnTotal(dj) + addOnTotal(deco))}</b> (hall {fmtMoney(amountOf(f.amount))}{addOnTotal(dj) > 0 && ` + DJ ${fmtMoney(addOnTotal(dj))}`}{addOnTotal(deco) > 0 && ` + decoration ${fmtMoney(addOnTotal(deco))}`})</p>}
         <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount) + addOnTotal(dj) + addOnTotal(deco)} />
-        <div className="field"><label htmlFor="n">Notes</label><textarea id="n" className="input" value={f.notes} onChange={set('notes')} placeholder="Menu, special requests" /></div>
+        <NotesField id="n" value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} placeholder="Menu, special requests" />
+        <FilePicker files={files} setFiles={setFiles} onError={setErr} />
         <p className="muted">No advance: the booking is tentative. With an advance: it is confirmed.</p>
         {err && <p className="error-text" role="alert">{err}</p>}
         {askDouble && (
@@ -347,6 +449,8 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
         )}
       </section>
 
+      <BookingFiles bookingRef={b.ref} />
+
       <section className="detail-block">
         <h3>Edit history</h3>
         {b.edits.length === 0 && <p className="muted">Not edited.</p>}
@@ -396,6 +500,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
     if (typeof payments === 'string') return setErr(payments)
     const bad = amountError(f.amount, rowsTotal(rows), dj, deco)
     if (bad) return setErr(bad)
+    if (wordCount(f.notes) > MAX_NOTE_WORDS) return setErr(`Notes can have at most ${MAX_NOTE_WORDS} words.`)
     if (f.reason.trim().length < 5) return setErr('Write the reason for this edit.')
     setBusy(true)
     try {
@@ -442,7 +547,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
         <AddOnFields name="DJ" id="edit-dj" placeholder="15000" value={dj} onChange={(d) => { setDj(d); setErr('') }} />
         <AddOnFields name="Decoration" id="edit-deco" placeholder="20000" value={deco} onChange={(d) => { setDeco(d); setErr('') }} />
         <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount) + addOnTotal(dj) + addOnTotal(deco)} />
-        <div className="field"><label htmlFor="en">Notes</label><textarea id="en" className="input" value={f.notes} onChange={set('notes')} /></div>
+        <NotesField id="en" value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} />
         <div className="field"><label htmlFor="er">Reason for this edit (everyone can see it)</label><textarea id="er" className="input" value={f.reason} onChange={set('reason')} placeholder="Customer moved the event to the next day" /></div>
         {err && <p className="error-text" role="alert">{err}</p>}
       </form>

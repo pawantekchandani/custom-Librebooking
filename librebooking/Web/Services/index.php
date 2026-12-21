@@ -57,6 +57,7 @@ RegisterGroups($server, $registry);
 RegisterAccessories($server, $registry);
 RegisterAccounts($server, $registry);
 RegisterApiTokens($server, $registry);
+RegisterBaithakFiles($server, $registry);
 
 $app->hook('slim.before.dispatch', function () use ($app, $server, $registry) {
     if (!Configuration::Instance()->GetKey(ConfigKeys::API_ENABLED, new BooleanConverter())) {
@@ -129,6 +130,17 @@ function RegisterApiTokens(SlimServer $server, SlimWebServiceRegistry $registry)
     $category->AddAdminPost('/', [$webService, 'Create'], 'BaithakCreateApiToken');
     $category->AddAdminPost('/:tokenId/Revoke', [$webService, 'Revoke'], 'BaithakRevokeApiToken');
     $category->AddAdminGet('/:tokenId/Log', [$webService, 'GetLog'], 'BaithakApiTokenLog');
+    $registry->AddCategory($category);
+}
+
+function RegisterBaithakFiles(SlimServer $server, SlimWebServiceRegistry $registry)
+{
+    $webService = new BaithakFilesWebService($server);
+    $category = new SlimWebServiceRegistryCategory('BaithakFiles');
+    $category->AddSecureGet('/:referenceNumber', [$webService, 'GetAll'], 'BaithakFiles');
+    $category->AddSecurePost('/:referenceNumber', [$webService, 'Add'], 'BaithakAddFile');
+    $category->AddSecureGet('/:referenceNumber/:fileId', [$webService, 'Open'], 'BaithakOpenFile');
+    $category->AddSecureDelete('/:referenceNumber/:fileId', [$webService, 'Delete'], 'BaithakDeleteFile');
     $registry->AddCategory($category);
 }
 

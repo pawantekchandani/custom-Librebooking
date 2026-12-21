@@ -435,6 +435,78 @@ export interface NewBooking {
   notes: string
 }
 
+// ---------- Files attached to a booking ----------
+
+export interface BookingFile {
+  id: number
+  name: string
+  extension: string
+  size: number
+  uploadedBy: string
+  uploadedAt: string
+}
+
+export const FILE_TYPES = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'doc', 'docx', 'xls', 'xlsx', 'txt']
+export const MAX_FILE_BYTES = 10 * 1024 * 1024
+
+/** Checks a chosen file before upload. Returns an error text or ''. */
+export function fileError(f: File): string {
+  const ext = f.name.split('.').pop()?.toLowerCase() ?? ''
+  if (!FILE_TYPES.includes(ext)) return `${f.name}: this file type is not allowed. Allowed: ${FILE_TYPES.join(', ')}.`
+  if (f.size > MAX_FILE_BYTES) return `${f.name}: a file can be at most 10 MB.`
+  if (f.size === 0) return `${f.name}: the file is empty.`
+  return ''
+}
+
+export async function getFiles(ref: string): Promise<BookingFile[]> {
+  return (await request<{ files: BookingFile[] }>('GET', `/BaithakFiles/${ref}`)).files
+}
+
+function toBase64(f: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result).split(',')[1] ?? '')
+    r.onerror = () => reject(new Error(`${f.name} could not be read.`))
+    r.readAsDataURL(f)
+  })
+}
+
+export async function uploadFile(ref: string, f: File): Promise<BookingFile[]> {
+  return (await request<{ files: BookingFile[] }>('POST', `/BaithakFiles/${ref}`, { name: f.name, data: await toBase64(f) })).files
+}
+
+export async function deleteFile(ref: string, id: number): Promise<BookingFile[]> {
+  return (await request<{ files: BookingFile[] }>('DELETE', `/BaithakFiles/${ref}/${id}`)).files
+}
+
+const VIEWABLE = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'txt']
+
+/** Opens a file in a new tab (PDF, photos, text) or downloads it (Word, Excel, HEIC). */
+export async function openFile(ref: string, file: BookingFile) {
+  const viewable = VIEWABLE.includes(file.extension)
+  // Open the tab now, before the download, so phone browsers do not block it as a pop-up.
+  const tab = viewable ? window.open('', '_blank') : null
+  const session = loadSession()
+  const res = await fetch(`${BASE}/BaithakFiles/${ref}/${file.id}`, {
+    headers: session ? { 'X-Booked-SessionToken': session.token, 'X-Booked-UserId': session.userId } : {},
+  })
+  if (!res.ok) {
+    tab?.close()
+    if (res.status === 401) onUnauthorized()
+    throw new ApiError(res.status, 'The file could not be opened.')
+  }
+  const url = URL.createObjectURL(await res.blob())
+  if (tab) {
+    tab.location.href = url
+  } else {
+    const a = document.createElement('a')
+    a.href = url
+    a.download = file.name
+    a.click()
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
 export async function createBooking(b: NewBooking, session: Session) {
   return request<{ referenceNumber: string }>('POST', '/Reservations/', {
     resourceId: Number(b.hallId),

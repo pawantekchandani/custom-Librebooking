@@ -9,7 +9,7 @@ RewriteEngine On
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 # Block dotfiles (except .well-known) and LibreBooking folders and files that are not meant for the browser
 RewriteRule (^|/)\.(?!well-known/) - [F,L]
-RewriteRule ^(config|lib|vendor|tpl|tpl_c|Domain|Jobs|Pages|Presenters|Controls|WebServices|src|database_schema|scripts|plugins|lang|phing-tasks)(/|$) - [F,L]
+RewriteRule ^(baithak-files|config|lib|vendor|tpl|tpl_c|Domain|Jobs|Pages|Presenters|Controls|WebServices|src|database_schema|scripts|plugins|lang|phing-tasks)(/|$) - [F,L]
 RewriteRule ^[^/]+\.(md|json|lock|xml|neon|toml|cjs|mjs|ini|dist|txt|py|sh|yml)$ - [F,L]
 # The old LibreBooking home and login page (/Web/) opens the new app instead.
 # LibreBooking's own admin screens still reach its login with ?redirect=..., so only the bare page is redirected.

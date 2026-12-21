@@ -108,8 +108,28 @@ class BaithakBookingRules
         return null;
     }
 
+    public const MAX_NOTE_WORDS = 1000;
+
+    /** Notes can have at most 1000 words. Returns an error text or null. */
+    public static function NotesError(?string $description): ?string
+    {
+        foreach (explode("\n", (string)$description) as $line) {
+            if (str_starts_with($line, 'Notes:')) {
+                $words = preg_split('/\s+/u', trim(substr($line, 6)), -1, PREG_SPLIT_NO_EMPTY);
+                if (count($words) > self::MAX_NOTE_WORDS) {
+                    return 'Notes can have at most ' . self::MAX_NOTE_WORDS . ' words.';
+                }
+            }
+        }
+        return null;
+    }
+
     public static function CheckCreate($request): ?string
     {
+        $notes = self::NotesError($request->description ?? '');
+        if ($notes !== null) {
+            return $notes;
+        }
         return self::SlotError(
             $request->resourceId ?? null,
             self::utc($request->startDateTime ?? ''),
@@ -124,6 +144,10 @@ class BaithakBookingRules
         $old = self::Stored($ref);
         if ($old === null) {
             return null; // LibreBooking reports the missing booking itself.
+        }
+        $notes = self::NotesError($request->description ?? '');
+        if ($notes !== null) {
+            return [RestResponse::BAD_REQUEST_CODE, $notes];
         }
         [$oldPay, $oldEdits, $oldOther] = self::Parse($old['description']);
         [$newPay, $newEdits, $newOther] = self::Parse($request->description ?? '');

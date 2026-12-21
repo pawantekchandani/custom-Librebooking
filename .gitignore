@@ -6,3 +6,4 @@ ui/node_modules/
 .DS_Store
 librebooking/config/config.php
 librebooking/tpl_c/*
+librebooking/baithak-files/
