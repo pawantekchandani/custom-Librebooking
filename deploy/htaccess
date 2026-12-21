@@ -13,6 +13,8 @@ RewriteRule ^(config|lib|vendor|tpl|tpl_c|Domain|Jobs|Pages|Presenters|Controls|
 RewriteRule ^[^/]+\.(md|json|lock|xml|neon|toml|cjs|mjs|ini|dist|txt|py|sh|yml)$ - [F,L]
 # The old LibreBooking home and login page (/Web/) opens the new app instead.
 # LibreBooking's own admin screens still reach its login with ?redirect=..., so only the bare page is redirected.
+# Only opening the page is redirected. LibreBooking's login form posts to this same address.
+RewriteCond %{REQUEST_METHOD} =GET
 RewriteCond %{QUERY_STRING} ^$
 RewriteRule ^Web/(index\.php)?$ / [R=302,L]
 # LibreBooking's own booking screens are closed: every booking change goes through the API,
