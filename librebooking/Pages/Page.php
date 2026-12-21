@@ -46,6 +46,18 @@ abstract class Page implements IPage
     protected $IsTablet = false;
     protected $IsDesktop = true;
 
+    /** True when the user is in the Supervisors group. */
+    private static function IsSupervisor(int $userId): bool
+    {
+        $c = new AdHocCommand('SELECT 1 FROM `user_groups` ug JOIN `groups` g ON g.group_id = ug.group_id WHERE ug.user_id = @user AND g.name = @name LIMIT 1');
+        $c->AddParameter(new Parameter('@user', $userId));
+        $c->AddParameter(new Parameter('@name', 'Supervisors'));
+        $reader = ServiceLocator::GetDatabase()->Query($c);
+        $found = (bool)$reader->GetRow();
+        $reader->Free();
+        return $found;
+    }
+
     protected function __construct($titleKey = '', $pageDepth = 0)
     {
         ExceptionHandler::SetExceptionHandler(new WebExceptionHandler([$this, 'RedirectToError']));
@@ -54,6 +66,13 @@ abstract class Page implements IPage
 
         $this->path = str_repeat('../', $pageDepth);
         $this->server = ServiceLocator::GetServer();
+
+        // Baithak: supervisors are in Administrators so they can edit bookings through the app,
+        // but LibreBooking's own admin screens (users, groups, halls, settings) are for the admin only.
+        if (str_contains((string)($_SERVER['SCRIPT_NAME'] ?? ''), '/admin/') && self::IsSupervisor((int)$this->server->GetUserSession()->UserId)) {
+            http_response_code(403);
+            die('Only the admin can open this page.');
+        }
         $resources = Resources::GetInstance();
 
         $this->smarty = new SmartyPage($resources, $this->path);
