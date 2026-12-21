@@ -253,7 +253,9 @@ export interface Booking {
   amount: number // hall amount agreed or quoted with the customer, 0 when not entered
   dj: boolean // customer wants a DJ
   djAmount: number // DJ price, added on top of the hall amount; 0 when no DJ
-  total: number // amount + djAmount: what the customer pays in all
+  deco: boolean // customer wants decoration
+  decoAmount: number // decoration price, added on top of the hall amount; 0 when no decoration
+  total: number // amount + djAmount + decoAmount: what the customer pays in all
   payments: Payment[]
   advance: number // total of payments
   pending: number // confirmed bookings only: total not yet received
@@ -289,6 +291,8 @@ export interface BookingDetails {
   amount: number
   dj: boolean
   djAmount: number
+  deco: boolean
+  decoAmount: number
   payments: Payment[]
   holdUntil: string
   notes: string
@@ -331,6 +335,7 @@ export function buildDescription(d: BookingDetails): string {
   ]
   if (d.amount > 0) lines.push(`Amount: ${d.amount}`)
   lines.push(d.dj ? `DJ: Yes | ${d.djAmount}` : 'DJ: No')
+  lines.push(d.deco ? `Decoration: Yes | ${d.decoAmount}` : 'Decoration: No')
   lines.push(`Advance: ${total}`)
   if (d.holdUntil) lines.push(`Hold until: ${d.holdUntil}`)
   if (d.notes.trim()) lines.push(`Notes: ${oneLine(d.notes)}`)
@@ -364,7 +369,11 @@ function toBooking(r: RawReservation): Booking {
   const [djWord, djPrice] = (d['DJ'] ?? '').split('|').map((x) => x.trim())
   const dj = djWord === 'Yes'
   const djAmount = dj ? Number(djPrice) || 0 : 0
-  const total = amount + djAmount
+  // "Decoration: Yes | 20000" or "Decoration: No". Older bookings have no Decoration line.
+  const [decoWord, decoPrice] = (d['Decoration'] ?? '').split('|').map((x) => x.trim())
+  const deco = decoWord === 'Yes'
+  const decoAmount = deco ? Number(decoPrice) || 0 : 0
+  const total = amount + djAmount + decoAmount
   return {
     ref: r.referenceNumber,
     hallId: String(r.resourceId),
@@ -382,6 +391,8 @@ function toBooking(r: RawReservation): Booking {
     amount,
     dj,
     djAmount,
+    deco,
+    decoAmount,
     total,
     payments,
     advance,
@@ -417,6 +428,8 @@ export interface NewBooking {
   amount: number
   dj: boolean
   djAmount: number
+  deco: boolean
+  decoAmount: number
   payments: Payment[]
   holdUntil: string
   notes: string
@@ -459,7 +472,7 @@ export async function saveBooking(b: Booking, place: Placement, details: Booking
 
 const placementOf = (b: Booking): Placement => ({ hallId: b.hallId, date: b.date, start: b.start, end: b.end })
 export const detailsOf = (b: Booking): BookingDetails => ({
-  customer: b.customer, phone: b.phone, guests: b.guests, event: b.event, amount: b.amount, dj: b.dj, djAmount: b.djAmount, payments: b.payments,
+  customer: b.customer, phone: b.phone, guests: b.guests, event: b.event, amount: b.amount, dj: b.dj, djAmount: b.djAmount, deco: b.deco, decoAmount: b.decoAmount, payments: b.payments,
   holdUntil: b.holdUntil, notes: b.notes, createdBy: b.createdBy, createdAt: b.createdAt, edits: b.edits,
 })
 
