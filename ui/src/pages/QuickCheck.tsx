@@ -1,21 +1,24 @@
 import { useState } from 'react'
 import { Legend, StatusPill } from '../components/ui'
 import { useData } from '../data'
-import { addDays, fmtLong, fmtWeekday, fmtShort, today } from '../dates'
-import { SlotTile, useCell } from './shared'
+import { addDays, fmtLong, fmtWeekday, fmtShort, fmtTime, today } from '../dates'
+import { multiLabel } from '../components/ui'
+import { SlotTile, useCell, useOpenCell } from './shared'
 
 export function QuickCheck() {
   const { activeHalls, slots, loading } = useData()
   const [date, setDate] = useState(today())
   const cellOf = useCell()
+  const openCell = useOpenCell()
 
   const fits = activeHalls
   const freeCount = fits.reduce((acc, h) => acc + slots.filter((s) => cellOf(h, date, s).state === 'free').length, 0)
 
-  // Next 7 days: free slots, to suggest other dates.
+  // Next 7 days: the booked slots of each day, and how many slots are still free.
   const nextDays = Array.from({ length: 7 }, (_, i) => addDays(date, i + 1)).map((d) => ({
     d,
     free: fits.reduce((acc, h) => acc + slots.filter((s) => cellOf(h, d, s).state === 'free').length, 0),
+    booked: fits.flatMap((h) => slots.map((s) => ({ h, s, cell: cellOf(h, d, s) })).filter((x) => x.cell.booking)),
   }))
 
   return (
@@ -55,13 +58,22 @@ export function QuickCheck() {
       </div>
 
       <h2 style={{ margin: '30px 0 12px' }}>Next 7 days</h2>
-      <div className="next7">
-        {nextDays.map(({ d, free }) => (
-          <button key={d} className={`tile ${free ? 'free' : 'closed'}`} style={{ alignItems: 'center', cursor: 'pointer' }} onClick={() => setDate(d)}>
-            <span className="t-top">{fmtWeekday(d)}</span>
-            <span className="t-main">{fmtShort(d)}</span>
-            <span className="t-sub">{free} free</span>
-          </button>
+      <div className="list">
+        {nextDays.map(({ d, free, booked }) => (
+          <div key={d} className="card n7-day">
+            <div className="n7-head">
+              <div><b>{fmtWeekday(d)}, {fmtShort(d)}</b> <span className="muted">· {booked.length} booked · {free} free</span></div>
+              <button className="btn small" onClick={() => { setDate(d); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Open this date</button>
+            </div>
+            {booked.length === 0 && <p className="muted">No bookings.</p>}
+            {booked.map(({ h, s, cell }) => (
+              <button key={`${h.id}-${s.start}`} className={`n7-row ${cell.state}`} onClick={() => openCell(cell, h, d, s)}>
+                <span className="n7-where">{h.name} · {s.label} <span className="muted">{fmtTime(s.start)} – {fmtTime(s.end)}</span></span>
+                <span className="n7-what">{cell.booking!.event || cell.booking!.title} · {cell.booking!.customer} · {cell.booking!.guests} guests</span>
+                <span className="n7-state">{cell.state === 'confirmed' ? 'Confirmed' : 'Tentative'}{cell.count > 1 && ` · ⚠ ${multiLabel(cell.count)}`}</span>
+              </button>
+            ))}
+          </div>
         ))}
       </div>
     </>

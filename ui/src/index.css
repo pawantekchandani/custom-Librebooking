@@ -193,7 +193,13 @@ textarea.input { height: 90px; padding: 12px 14px; resize: vertical; }
 .qc-date { min-width: 220px; }
 .qc-count { margin-left: auto; text-align: right; }
 .hall-row { display: grid; grid-template-columns: 230px 1fr 1fr; gap: 16px; align-items: center; }
-.next7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.n7-day { display: flex; flex-direction: column; gap: 8px; }
+.n7-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 18px; }
+.n7-row { display: grid; grid-template-columns: 1.2fr 2fr auto; gap: 10px; align-items: center; text-align: left; width: 100%; padding: 10px 14px; border-radius: var(--radius); border: 1px solid transparent; cursor: pointer; font-size: 16px; }
+.n7-row.tentative { background: var(--tent-bg); color: var(--tent-fg); border-color: var(--tent-bd); }
+.n7-row.confirmed { background: var(--conf-bg); color: var(--conf-fg); border-color: var(--conf-bd); }
+.n7-where { font-weight: 600; }
+.n7-state { font-size: 15px; font-weight: 500; }
 .pager-date { width: 190px; }
 
 /* ---------- Payments and history ---------- */
@@ -333,7 +339,7 @@ pre.code.secret { font-size: 15px; background: var(--gold-100); }
   .week .day strong { font-size: 16px; }
   .week .day span, .week .h .muted { font-size: 13px; }
   .cell { font-size: 14px; padding: 7px 8px; }
-  .next7 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .n7-row { grid-template-columns: 1fr; gap: 2px; }
   .overlay { padding: 0; align-items: flex-end; }
   .modal { border-radius: 18px 18px 0 0; max-height: 100vh; overflow-y: auto; }
   .modal-head, .modal-body { padding-left: 16px; padding-right: 16px; }
