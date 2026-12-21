@@ -40,6 +40,7 @@ export function Login() {
         <div className="field"><label htmlFor="p">Password</label><input id="p" className="input" type="password" value={p} onChange={(e) => { setP(e.target.value); setErr('') }} autoComplete="current-password" /></div>
         {err && <p className="error-text" role="alert">{err}</p>}
         <button className="btn primary" style={{ height: 52 }} disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+        <a href="/Web/forgot.php" style={{ textAlign: 'center' }}>Forgot password?</a>
       </form>
     </div>
   )
