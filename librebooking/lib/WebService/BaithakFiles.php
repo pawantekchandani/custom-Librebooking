@@ -85,7 +85,7 @@ class BaithakFiles
     }
 
     /** Saves one file. Returns an error text, or null when saved. */
-    public static function Add(string $ref, string $name, string $base64, string $by): ?string
+    public static function Add(string $ref, string $name, string|false $bytes, string $by): ?string
     {
         $name = trim(preg_replace('/[\x00-\x1f\/\\\\]+/', ' ', $name));
         $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
@@ -95,7 +95,6 @@ class BaithakFiles
         if (!in_array($ext, self::EXTENSIONS, true)) {
             return 'This file type is not allowed. Allowed: ' . implode(', ', self::EXTENSIONS) . '.';
         }
-        $bytes = base64_decode($base64, true);
         if ($bytes === false || $bytes === '') {
             return 'The file is empty or could not be read.';
         }
@@ -188,10 +187,20 @@ class BaithakFilesWebService
         if (!$this->bookingOk($referenceNumber)) {
             return;
         }
-        $request = $this->server->GetRequest();
+        // The file comes as a normal form upload (multipart/form-data, field "file").
+        $upload = $_FILES['file'] ?? null;
+        if (!is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            $tooBig = in_array($upload['error'] ?? null, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true);
+            $this->fail($tooBig ? 'A file can be at most 10 MB.' : 'No file was received.', RestResponse::BAD_REQUEST_CODE);
+            return;
+        }
+        if ($upload['size'] > BaithakFiles::MAX_BYTES) {
+            $this->fail('A file can be at most 10 MB.', RestResponse::BAD_REQUEST_CODE);
+            return;
+        }
         $session = $this->server->GetSession();
         $by = trim($session->FirstName . ' ' . $session->LastName);
-        $error = BaithakFiles::Add($referenceNumber, (string)($request->name ?? ''), (string)($request->data ?? ''), $by);
+        $error = BaithakFiles::Add($referenceNumber, (string)$upload['name'], file_get_contents($upload['tmp_name']), $by);
         if ($error !== null) {
             $this->fail($error, RestResponse::BAD_REQUEST_CODE);
             return;

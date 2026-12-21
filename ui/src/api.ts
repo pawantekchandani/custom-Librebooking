@@ -462,17 +462,23 @@ export async function getFiles(ref: string): Promise<BookingFile[]> {
   return (await request<{ files: BookingFile[] }>('GET', `/BaithakFiles/${ref}`)).files
 }
 
-function toBase64(f: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader()
-    r.onload = () => resolve(String(r.result).split(',')[1] ?? '')
-    r.onerror = () => reject(new Error(`${f.name} could not be read.`))
-    r.readAsDataURL(f)
-  })
-}
-
+/** Uploads one file as a normal form upload. The server refuses large JSON bodies. */
 export async function uploadFile(ref: string, f: File): Promise<BookingFile[]> {
-  return (await request<{ files: BookingFile[] }>('POST', `/BaithakFiles/${ref}`, { name: f.name, data: await toBase64(f) })).files
+  const session = loadSession()
+  const form = new FormData()
+  form.append('file', f, f.name)
+  const res = await fetch(`${BASE}/BaithakFiles/${ref}`, {
+    method: 'POST',
+    headers: session ? { 'X-Booked-SessionToken': session.token, 'X-Booked-UserId': session.userId } : {},
+    body: form,
+  })
+  const data = safeJson(await res.text()) as { files?: BookingFile[]; errors?: string[] }
+  if (res.status === 401) {
+    onUnauthorized()
+    throw new ApiError(401, 'Your session expired. Log in again.')
+  }
+  if (!res.ok) throw new ApiError(res.status, data.errors?.join(' ') || `${f.name} could not be uploaded.`)
+  return data.files ?? []
 }
 
 export async function deleteFile(ref: string, id: number): Promise<BookingFile[]> {

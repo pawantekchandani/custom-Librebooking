@@ -6,4 +6,5 @@ deployment:
     - /bin/cp -R librebooking/. $DEPLOYPATH
     - /bin/cp -R ui/dist/. $DEPLOYPATH
     - /bin/cp deploy/htaccess ${DEPLOYPATH}.htaccess
+    - /bin/cp deploy/user.ini ${DEPLOYPATH}.user.ini
     - /bin/mkdir -p ${DEPLOYPATH}tpl_c ${DEPLOYPATH}uploads/images ${DEPLOYPATH}uploads/reservation
