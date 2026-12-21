@@ -56,7 +56,7 @@ export function Dashboard() {
   const usedSlots = new Set(inRange.map((b) => `${b.hallId}|${b.date}|${b.start}`)).size
   const filled = capacity ? Math.round((usedSlots / capacity) * 100) : 0
   const pending = conf.reduce((a, b) => a + b.pending, 0)
-  const tentBusiness = tent.reduce((a, b) => a + b.amount, 0)
+  const tentBusiness = tent.reduce((a, b) => a + b.total, 0)
   const moneyIn = (list: typeof inRange, pick: (b: (typeof inRange)[number]) => number) => list.reduce((a, b) => a + pick(b), 0)
   const advance = inRange.reduce((a, b) => a + b.advance, 0)
   const guests = conf.reduce((a, b) => a + b.guests, 0)
@@ -110,7 +110,7 @@ export function Dashboard() {
               datasets: [
                 bar('Advance received', weeks.map((w) => moneyIn(inRange.filter((b) => b.date >= w && b.date < addDays(w, 7)), (b) => b.advance)), CONF),
                 bar('Pending payment', weeks.map((w) => moneyIn(conf.filter((b) => b.date >= w && b.date < addDays(w, 7)), (b) => b.pending)), PENDING),
-                bar('Tentative business', weeks.map((w) => moneyIn(tent.filter((b) => b.date >= w && b.date < addDays(w, 7)), (b) => b.amount)), TENT_BIZ),
+                bar('Tentative business', weeks.map((w) => moneyIn(tent.filter((b) => b.date >= w && b.date < addDays(w, 7)), (b) => b.total)), TENT_BIZ),
               ],
             }}
           />
@@ -170,7 +170,7 @@ export function Dashboard() {
               datasets: [
                 bar('Advance received', activeHalls.map((h) => moneyIn(inRange.filter((b) => b.hallId === h.id), (b) => b.advance)), CONF),
                 bar('Pending payment', activeHalls.map((h) => moneyIn(conf.filter((b) => b.hallId === h.id), (b) => b.pending)), PENDING),
-                bar('Tentative business', activeHalls.map((h) => moneyIn(tent.filter((b) => b.hallId === h.id), (b) => b.amount)), TENT_BIZ),
+                bar('Tentative business', activeHalls.map((h) => moneyIn(tent.filter((b) => b.hallId === h.id), (b) => b.total)), TENT_BIZ),
               ],
             }}
           />

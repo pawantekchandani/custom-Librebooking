@@ -250,10 +250,13 @@ export interface Booking {
   phone: string
   guests: number
   event: string
-  amount: number // booking amount agreed or quoted with the customer, 0 when not entered
+  amount: number // hall amount agreed or quoted with the customer, 0 when not entered
+  dj: boolean // customer wants a DJ
+  djAmount: number // DJ price, added on top of the hall amount; 0 when no DJ
+  total: number // amount + djAmount: what the customer pays in all
   payments: Payment[]
   advance: number // total of payments
-  pending: number // confirmed bookings only: booking amount not yet received
+  pending: number // confirmed bookings only: total not yet received
   holdUntil: string // YYYY-MM-DD or ''
   notes: string
   bookedBy: string // LibreBooking owner of the reservation
@@ -284,6 +287,8 @@ export interface BookingDetails {
   guests: number
   event: string
   amount: number
+  dj: boolean
+  djAmount: number
   payments: Payment[]
   holdUntil: string
   notes: string
@@ -325,6 +330,7 @@ export function buildDescription(d: BookingDetails): string {
     `Event: ${oneLine(d.event)}`,
   ]
   if (d.amount > 0) lines.push(`Amount: ${d.amount}`)
+  lines.push(d.dj ? `DJ: Yes | ${d.djAmount}` : 'DJ: No')
   lines.push(`Advance: ${total}`)
   if (d.holdUntil) lines.push(`Hold until: ${d.holdUntil}`)
   if (d.notes.trim()) lines.push(`Notes: ${oneLine(d.notes)}`)
@@ -354,6 +360,11 @@ function toBooking(r: RawReservation): Booking {
   const payments = listed.length ? listed : legacy > 0 ? [{ date: '', amount: legacy, by: '' }] : []
   const advance = payments.reduce((a, p) => a + p.amount, 0)
   const amount = Number(d['Amount'] ?? 0) || 0
+  // "DJ: Yes | 15000" or "DJ: No". Older bookings have no DJ line.
+  const [djWord, djPrice] = (d['DJ'] ?? '').split('|').map((x) => x.trim())
+  const dj = djWord === 'Yes'
+  const djAmount = dj ? Number(djPrice) || 0 : 0
+  const total = amount + djAmount
   return {
     ref: r.referenceNumber,
     hallId: String(r.resourceId),
@@ -369,9 +380,12 @@ function toBooking(r: RawReservation): Booking {
     guests: Number(d['Guests'] ?? 0),
     event: d['Event'] ?? '',
     amount,
+    dj,
+    djAmount,
+    total,
     payments,
     advance,
-    pending: advance > 0 ? Math.max(amount - advance, 0) : 0,
+    pending: advance > 0 ? Math.max(total - advance, 0) : 0,
     holdUntil: d['Hold until'] ?? '',
     notes: d['Notes'] ?? '',
     bookedBy,
@@ -401,6 +415,8 @@ export interface NewBooking {
   guests: number
   event: string
   amount: number
+  dj: boolean
+  djAmount: number
   payments: Payment[]
   holdUntil: string
   notes: string
@@ -443,7 +459,7 @@ export async function saveBooking(b: Booking, place: Placement, details: Booking
 
 const placementOf = (b: Booking): Placement => ({ hallId: b.hallId, date: b.date, start: b.start, end: b.end })
 export const detailsOf = (b: Booking): BookingDetails => ({
-  customer: b.customer, phone: b.phone, guests: b.guests, event: b.event, amount: b.amount, payments: b.payments,
+  customer: b.customer, phone: b.phone, guests: b.guests, event: b.event, amount: b.amount, dj: b.dj, djAmount: b.djAmount, payments: b.payments,
   holdUntil: b.holdUntil, notes: b.notes, createdBy: b.createdBy, createdAt: b.createdAt, edits: b.edits,
 })
 

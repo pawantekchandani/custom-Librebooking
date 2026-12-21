@@ -73,12 +73,37 @@ function toPayments(rows: PayRow[]): Payment[] | string {
 /** Booking amount as typed: a whole number of rupees, or 0 when empty or wrong. */
 const amountOf = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v) : 0)
 
-/** Checks the booking amount against the advance total. Returns an error text or ''. */
-function amountError(amountText: string, advance: number): string {
+/** Checks the hall amount, the DJ choice and the advance total. Returns an error text or ''. */
+function amountError(amountText: string, advance: number, dj: DjState): string {
   const amount = amountOf(amountText)
-  if (amount <= 0) return 'Enter the booking amount (the full price agreed or quoted).'
-  if (advance > amount) return 'The advance received is more than the booking amount.'
+  if (amount <= 0) return 'Enter the hall amount (the hall price agreed or quoted).'
+  if (dj.dj === '') return 'Choose whether the customer needs a DJ.'
+  if (dj.dj === 'yes' && amountOf(dj.djAmount) <= 0) return 'Enter the DJ amount.'
+  if (advance > amount + djTotal(dj)) return 'The advance received is more than the total amount.'
   return ''
+}
+
+/** DJ choice as typed in a form. '' means not chosen yet. */
+interface DjState { dj: '' | 'yes' | 'no'; djAmount: string }
+const djTotal = (d: DjState) => (d.dj === 'yes' ? amountOf(d.djAmount) : 0)
+
+/** "DJ needed?" Yes / No, and the DJ amount when Yes. */
+function DjFields({ value, onChange, id }: { value: DjState; onChange: (d: DjState) => void; id: string }) {
+  return (
+    <div className="grid-2">
+      <div className="field">
+        <label>DJ needed?</label>
+        <div className="row" role="radiogroup" aria-label="DJ needed?">
+          {(['yes', 'no'] as const).map((v) => (
+            <label key={v} className="radio"><input type="radio" name={`${id}-dj`} checked={value.dj === v} onChange={() => onChange({ ...value, dj: v })} /> {v === 'yes' ? 'Yes' : 'No'}</label>
+          ))}
+        </div>
+      </div>
+      {value.dj === 'yes' && (
+        <div className="field"><label htmlFor={`${id}-djam`}>DJ amount (₹)</label><input id={`${id}-djam`} className="input" value={value.djAmount} onChange={(e) => onChange({ ...value, djAmount: e.target.value.replace(/\D/g, '') })} inputMode="numeric" placeholder="15000" /></div>
+      )}
+    </div>
+  )
 }
 
 function PaymentRows({ rows, setRows, by, amount }: { rows: PayRow[]; setRows: (r: PayRow[]) => void; by: string; amount: number }) {
@@ -118,6 +143,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     customer: '', phone: '', guests: initialGuests ? String(initialGuests) : '', event: EVENT_TYPES[0], amount: '', holdUntil: defaultHold, notes: '',
   })
   const [rows, setRows] = useState<PayRow[]>([emptyRow(session.name)])
+  const [dj, setDj] = useState<DjState>({ dj: '', djAmount: '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   // A slot that already has bookings: the user confirms the double booking before saving, and sees a warning after.
@@ -125,7 +151,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
   const [saved, setSaved] = useState<'tentative' | 'confirmed' | null>(null)
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setErr(''); setAskDouble(false) }
   const total = rowsTotal(rows)
-  const othersList = others.map((b) => `${b.customer} (${b.event}, ${b.amount ? fmtMoney(b.amount) : 'amount not entered'}, by ${b.createdBy})`)
+  const othersList = others.map((b) => `${b.customer} (${b.event}, ${b.total ? fmtMoney(b.total) : 'amount not entered'}, by ${b.createdBy})`)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -136,14 +162,14 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     if (guests > hall.capacity) return setErr(`${hall.name} holds up to ${hall.capacity} guests.`)
     const payments = toPayments(rows)
     if (typeof payments === 'string') return setErr(payments)
-    const bad = amountError(f.amount, rowsTotal(rows))
+    const bad = amountError(f.amount, rowsTotal(rows), dj)
     if (bad) return setErr(bad)
     if (others.length && !askDouble) return setAskDouble(true)
     setBusy(true)
     try {
       await createBooking({
         hallId: hall.id, date, slot, customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10),
-        guests, event: f.event, amount: amountOf(f.amount), payments, holdUntil: f.holdUntil, notes: f.notes.trim(),
+        guests, event: f.event, amount: amountOf(f.amount), dj: dj.dj === 'yes', djAmount: djTotal(dj), payments, holdUntil: f.holdUntil, notes: f.notes.trim(),
       }, session)
       await refresh()
       if (others.length) { setSaved(payments.length ? 'confirmed' : 'tentative'); setBusy(false); return }
@@ -195,10 +221,12 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
           <div className="field"><label htmlFor="p">Mobile number</label><input id="p" className="input" value={f.phone} onChange={set('phone')} placeholder="98765 43210" inputMode="tel" /></div>
           <div className="field"><label htmlFor="g">Guests (max {hall.capacity})</label><input id="g" className="input" value={f.guests} onChange={set('guests')} inputMode="numeric" placeholder="150" /></div>
           <div className="field"><label htmlFor="e">Event</label><select id="e" className="input" value={f.event} onChange={set('event')}>{EVENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div>
-          <div className="field"><label htmlFor="am">Booking amount (₹)</label><input id="am" className="input" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" placeholder="250000" /></div>
+          <div className="field"><label htmlFor="am">Hall amount (₹)</label><input id="am" className="input" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" placeholder="250000" /></div>
           <div className="field"><label htmlFor="h">Hold until (if no advance)</label><input id="h" className="input" type="date" value={f.holdUntil} min={today()} max={date} onChange={set('holdUntil')} /></div>
         </div>
-        <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount)} />
+        <DjFields id="new" value={dj} onChange={(d) => { setDj(d); setErr(''); setAskDouble(false) }} />
+        {amountOf(f.amount) > 0 && dj.dj === 'yes' && djTotal(dj) > 0 && <p className="muted">Total amount: <b>{fmtMoney(amountOf(f.amount) + djTotal(dj))}</b> (hall {fmtMoney(amountOf(f.amount))} + DJ {fmtMoney(djTotal(dj))})</p>}
+        <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount) + djTotal(dj)} />
         <div className="field"><label htmlFor="n">Notes</label><textarea id="n" className="input" value={f.notes} onChange={set('notes')} placeholder="Decoration, menu, special requests" /></div>
         <p className="muted">No advance: the booking is tentative. With an advance: it is confirmed.</p>
         {err && <p className="error-text" role="alert">{err}</p>}
@@ -238,7 +266,7 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
       if (typeof p === 'string') return setErr(p)
       if (!p.length) return setErr('Enter the advance amount received.')
       payment = p[0]
-      if (b.amount > 0 && b.advance + payment.amount > b.amount) return setErr(`The advance would be more than the booking amount of ${fmtMoney(b.amount)}.`)
+      if (b.total > 0 && b.advance + payment.amount > b.total) return setErr(`The advance would be more than the total amount of ${fmtMoney(b.total)}.`)
     }
     setBusy(true)
     try {
@@ -287,14 +315,16 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
         <dt>Mobile</dt><dd>{b.phone ? <a href={`tel:${b.phone}`}>{b.phone}</a> : '—'}</dd>
         <dt>Event</dt><dd>{b.event || '—'}</dd>
         <dt>Guests</dt><dd>{b.guests || '—'}</dd>
-        <dt>Booking amount</dt><dd>{b.amount ? fmtMoney(b.amount) : 'Not entered'}</dd>
-        {b.status === 'confirmed' && b.amount > 0 && (<><dt>Pending payment</dt><dd><b>{fmtMoney(b.pending)}</b></dd></>)}
+        <dt>Hall amount</dt><dd>{b.amount ? fmtMoney(b.amount) : 'Not entered'}</dd>
+        <dt>DJ</dt><dd>{b.dj ? `Yes · ${fmtMoney(b.djAmount)}` : 'No'}</dd>
+        {b.dj && b.amount > 0 && (<><dt>Total amount</dt><dd>{fmtMoney(b.total)}</dd></>)}
+        {b.status === 'confirmed' && b.total > 0 && (<><dt>Pending payment</dt><dd><b>{fmtMoney(b.pending)}</b></dd></>)}
         <dt>Created by</dt><dd>{b.createdBy}{b.createdAt && <span className="muted"> · {fmtStamp(b.createdAt)}</span>}</dd>
         {b.notes && (<><dt>Notes</dt><dd>{b.notes}</dd></>)}
       </dl>
 
       <section className="detail-block">
-        <div className="pay-head"><h3>Advance payments</h3><span className="muted">Total <b className={b.advance > 0 ? 'pos' : ''}>{fmtMoney(b.advance)}</b>{b.amount > 0 && b.advance > 0 && <> · Pending <b>{fmtMoney(b.pending)}</b></>}</span></div>
+        <div className="pay-head"><h3>Advance payments</h3><span className="muted">Total <b className={b.advance > 0 ? 'pos' : ''}>{fmtMoney(b.advance)}</b>{b.total > 0 && b.advance > 0 && <> · Pending <b>{fmtMoney(b.pending)}</b></>}</span></div>
         {b.payments.length === 0 && <p className="muted">No advance yet. The booking stays tentative until one is recorded.</p>}
         {b.payments.map((p, i) => (
           <div className="log-row" key={i}>
@@ -337,6 +367,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
     event: b.event, holdUntil: b.holdUntil, notes: b.notes, reason: '',
   })
   const [rows, setRows] = useState<PayRow[]>(b.payments.length ? rowsOf(b.payments) : [emptyRow(session.name)])
+  const [dj, setDj] = useState<DjState>({ dj: b.dj ? 'yes' : 'no', djAmount: b.dj ? String(b.djAmount) : '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setErr('') }
@@ -356,7 +387,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
     if (guests > hall.capacity) return setErr(`${hall.name} holds up to ${hall.capacity} guests.`)
     const payments = toPayments(rows)
     if (typeof payments === 'string') return setErr(payments)
-    const bad = amountError(f.amount, rowsTotal(rows))
+    const bad = amountError(f.amount, rowsTotal(rows), dj)
     if (bad) return setErr(bad)
     if (f.reason.trim().length < 5) return setErr('Write the reason for this edit.')
     setBusy(true)
@@ -364,7 +395,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
       await editBooking(
         b,
         { hallId: hall.id, date: f.date, start: slot.start, end: slot.end },
-        { ...detailsOf(b), customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10), guests, event: f.event, amount: amountOf(f.amount), payments, holdUntil: f.holdUntil, notes: f.notes.trim() },
+        { ...detailsOf(b), customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10), guests, event: f.event, amount: amountOf(f.amount), dj: dj.dj === 'yes', djAmount: djTotal(dj), payments, holdUntil: f.holdUntil, notes: f.notes.trim() },
         session.name,
         f.reason.trim(),
       )
@@ -398,10 +429,11 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
           <div className="field"><label htmlFor="ec">Customer name</label><input id="ec" className="input" value={f.customer} onChange={set('customer')} /></div>
           <div className="field"><label htmlFor="ep">Mobile number</label><input id="ep" className="input" value={f.phone} onChange={set('phone')} inputMode="tel" /></div>
           <div className="field"><label htmlFor="eg">Guests{hall ? ` (max ${hall.capacity})` : ''}</label><input id="eg" className="input" value={f.guests} onChange={set('guests')} inputMode="numeric" /></div>
-          <div className="field"><label htmlFor="eam">Booking amount (₹)</label><input id="eam" className="input" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" /></div>
+          <div className="field"><label htmlFor="eam">Hall amount (₹)</label><input id="eam" className="input" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" /></div>
           <div className="field"><label htmlFor="eo">Hold until (if no advance)</label><input id="eo" className="input" type="date" value={f.holdUntil} onChange={set('holdUntil')} /></div>
         </div>
-        <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount)} />
+        <DjFields id="edit" value={dj} onChange={(d) => { setDj(d); setErr('') }} />
+        <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount) + djTotal(dj)} />
         <div className="field"><label htmlFor="en">Notes</label><textarea id="en" className="input" value={f.notes} onChange={set('notes')} /></div>
         <div className="field"><label htmlFor="er">Reason for this edit (everyone can see it)</label><textarea id="er" className="input" value={f.reason} onChange={set('reason')} placeholder="Customer moved the event to the next day" /></div>
         {err && <p className="error-text" role="alert">{err}</p>}
@@ -444,7 +476,7 @@ function SlotDialog({ hall, date, slot, guests, onClose, onView, onNew }: {
             <b>{b.customer}</b>
             <StatusPill state={b.status} />
           </span>
-          <span className="muted">{b.event} · {b.guests} guests · {b.amount ? fmtMoney(b.amount) : 'amount not entered'}</span>
+          <span className="muted">{b.event} · {b.guests} guests · {b.total ? fmtMoney(b.total) : 'amount not entered'}{b.dj ? ' · DJ' : ''}</span>
           <span className="muted">Created by {b.createdBy}{b.createdAt ? ` · ${fmtStamp(b.createdAt)}` : ''}</span>
         </button>
       ))}
