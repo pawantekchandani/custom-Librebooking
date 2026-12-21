@@ -3,7 +3,8 @@
 require_once(ROOT_DIR . 'lib/Config/namespace.php');
 require_once(ROOT_DIR . 'lib/Common/namespace.php');
 require_once(ROOT_DIR . 'Domain/Access/namespace.php');
-require_once(ROOT_DIR . 'lib/Email/Messages/ForgotPasswordEmail.php');
+require_once(ROOT_DIR . 'lib/Email/Messages/BaithakResetLinkEmail.php');
+require_once(ROOT_DIR . 'lib/Baithak/BaithakPasswordReset.php');
 
 class ForgotPwdPresenter
 {
@@ -39,21 +40,17 @@ class ForgotPwdPresenter
 
         Log::Debug('Password reset request for email address %s requested from REMOTE_ADDR: %s REMOTE_HOST: %s', $emailAddress, $_SERVER['REMOTE_ADDR'], $_SERVER['REMOTE_HOST']);
 
-        $temporaryPassword = Password::GenerateRandom();
-
-        $passwordEncryption = new PasswordEncryption();
-        $salt = $passwordEncryption->Salt();
-        $encrypted = $passwordEncryption->Encrypt($temporaryPassword, $salt);
-
+        // Baithak: email a one-time link. The password changes only when the user sets a new one with the link.
         $userRepository = new UserRepository();
         $user = $userRepository->FindByEmail($emailAddress);
 
         if ($user != null) {
-            $user->ChangePassword($encrypted, $salt);
-            $userRepository->Update($user);
-
-            $emailMessage = new ForgotPasswordEmail($user, $temporaryPassword);
-            ServiceLocator::GetEmailService()->Send($emailMessage);
+            $token = BaithakPasswordReset::CreateToken((int)$user->Id());
+            $link = rtrim(Configuration::Instance()->GetScriptUrl(), '/') . '/reset-password.php?t=' . $token;
+            if (str_starts_with($link, '//')) {
+                $link = 'https:' . $link;
+            }
+            ServiceLocator::GetEmailService()->Send(new BaithakResetLinkEmail($user, $link));
         }
     }
 }
