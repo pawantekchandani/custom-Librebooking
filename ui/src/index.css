@@ -191,7 +191,6 @@ textarea.input { height: 90px; padding: 12px 14px; resize: vertical; }
 /* ---------- Check a date ---------- */
 .qc-search { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 22px; }
 .qc-date { min-width: 220px; }
-.qc-guests { width: 200px; }
 .qc-count { margin-left: auto; text-align: right; }
 .hall-row { display: grid; grid-template-columns: 230px 1fr 1fr; gap: 16px; align-items: center; }
 .next7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
@@ -322,7 +321,7 @@ pre.code.secret { font-size: 15px; background: var(--gold-100); }
   .toolbar .btn, .btn { height: 44px; padding: 0 14px; }
   .pager-date { width: auto; flex: 1 1 140px; min-width: 0; }
   .qc-search { gap: 12px; }
-  .qc-date, .qc-guests { min-width: 0; width: auto; flex: 1 1 140px; }
+  .qc-date { min-width: 0; width: auto; flex: 1 1 140px; }
   .qc-count { margin-left: 0; text-align: left; flex: 1 1 100%; }
   .hall-row { grid-template-columns: 1fr 1fr; gap: 10px; }
   .hall-row > :first-child { grid-column: 1 / -1; }
