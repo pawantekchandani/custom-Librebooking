@@ -2,6 +2,7 @@ import { isAdmin, useSession } from '../auth'
 import { useEffect, useMemo, useState } from 'react'
 import { PAY_MODES, getBookings, type Booking } from '../api'
 import { useBookingDialogs } from '../components/BookingDialogs'
+import { ReportExport } from '../components/ReportExport'
 import { StatusPill } from '../components/ui'
 import { useData, WINDOW_DAYS } from '../data'
 import { addDays, fmtMedium, fmtMoney, fmtStamp, fmtTime, today, weekStart } from '../dates'
@@ -97,6 +98,7 @@ export function Report() {
   const [groupBy, setGroupBy] = useState<GroupBy>('none')
   // Only the admin sees money totals. Employees see the list without money.
   const showMoney = isAdmin(useSession().role)
+  const [exporting, setExporting] = useState(false)
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((x) => ({ ...x, [k]: v }))
   const minDate = addDays(today(), -30)
   const maxDate = addDays(today(), WINDOW_DAYS)
@@ -213,6 +215,8 @@ export function Report() {
           <h1>Booking report</h1>
           <p>Filter bookings, group them, and see totals. Tap a booking for full details and edit history.</p>
         </div>
+        {/* Only the admin can download the report. */}
+        {showMoney && <button className="btn primary" onClick={() => setExporting(true)} disabled={shown.length === 0 || (searching && !allBookings)}>Download report</button>}
       </div>
 
       <div className="card report-search">
@@ -313,6 +317,14 @@ export function Report() {
         </div>
       ))}
       {!loading && shown.length === 0 && <div className="card empty"><h3>No bookings</h3><p>Nothing matches these dates and filters.</p></div>}
+      {exporting && (
+        <ReportExport
+          rows={shown}
+          period={searching ? `Search: ${f.search.trim()}` : `${{ event: 'Event date', created: 'Booking made', payment: 'Advance received' }[f.basis]}: ${fmtMedium(f.from)} ${f.from.slice(0, 4)} to ${fmtMedium(f.to)} ${f.to.slice(0, 4)}`}
+          slotLabel={slotLabel}
+          onClose={() => setExporting(false)}
+        />
+      )}
     </>
   )
 }

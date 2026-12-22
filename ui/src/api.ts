@@ -496,6 +496,33 @@ export async function deleteFile(ref: string, id: number): Promise<BookingFile[]
   return (await request<{ files: BookingFile[] }>('DELETE', `/BaithakFiles/${ref}/${id}`)).files
 }
 
+export interface ReportPdf {
+  subtitle: string
+  columns: { label: string; number: boolean; long: boolean }[]
+  rows: (string | number)[][]
+}
+
+/** The report as a PDF, made by the server. Admin only. */
+export async function reportPdf(report: ReportPdf): Promise<Blob> {
+  const session = loadSession()
+  const form = new FormData()
+  form.append('report', new Blob([JSON.stringify(report)], { type: 'application/json' }), 'report.json')
+  const res = await fetch(`${BASE}/BaithakReportPdf/`, {
+    method: 'POST',
+    headers: session ? { 'X-Booked-SessionToken': session.token, 'X-Booked-UserId': session.userId } : {},
+    body: form,
+  })
+  if (res.status === 401) {
+    onUnauthorized()
+    throw new ApiError(401, 'Your session expired. Log in again.')
+  }
+  if (!res.ok || res.headers.get('Content-Type') !== 'application/pdf') {
+    const data = safeJson(await res.text()) as { errors?: string[] }
+    throw new ApiError(res.status, data.errors?.join(' ') || 'The PDF could not be made.')
+  }
+  return res.blob()
+}
+
 const VIEWABLE = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'txt']
 
 /** Opens a file in a new tab (PDF, photos, text) or downloads it (Word, Excel, HEIC). */

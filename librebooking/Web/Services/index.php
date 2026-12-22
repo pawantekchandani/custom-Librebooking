@@ -58,6 +58,7 @@ RegisterAccessories($server, $registry);
 RegisterAccounts($server, $registry);
 RegisterApiTokens($server, $registry);
 RegisterBaithakFiles($server, $registry);
+RegisterBaithakReportPdf($server, $registry);
 
 $app->hook('slim.before.dispatch', function () use ($app, $server, $registry) {
     if (!Configuration::Instance()->GetKey(ConfigKeys::API_ENABLED, new BooleanConverter())) {
@@ -144,6 +145,14 @@ function RegisterBaithakFiles(SlimServer $server, SlimWebServiceRegistry $regist
     $category->AddSecurePost('/:referenceNumber', [$webService, 'Add'], 'BaithakAddFile');
     $category->AddSecureGet('/:referenceNumber/:fileId', [$webService, 'Open'], 'BaithakOpenFile');
     $category->AddSecureDelete('/:referenceNumber/:fileId', [$webService, 'Delete'], 'BaithakDeleteFile');
+    $registry->AddCategory($category);
+}
+
+function RegisterBaithakReportPdf(SlimServer $server, SlimWebServiceRegistry $registry)
+{
+    $webService = new BaithakReportPdfWebService($server);
+    $category = new SlimWebServiceRegistryCategory('BaithakReportPdf');
+    $category->AddAdminPost('/', [$webService, 'Create'], 'BaithakReportPdf');
     $registry->AddCategory($category);
 }
 

@@ -262,6 +262,8 @@ pre.code.secret { font-size: 15px; background: var(--gold-100); }
 .list { display: flex; flex-direction: column; gap: 12px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .muted { color: var(--text-2); }
+.export-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 16px; margin-top: 10px; }
+.export-cols label { display: flex; align-items: center; gap: 8px; font-weight: 400; cursor: pointer; }
 .big-name { font-size: 21px; font-weight: 600; }
 
 /* ---------- Login ---------- */
