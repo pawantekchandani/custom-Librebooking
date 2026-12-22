@@ -7,3 +7,4 @@ ui/node_modules/
 librebooking/config/config.php
 librebooking/tpl_c/*
 librebooking/baithak-files/
+librebooking/config/baithak_whatsapp.php

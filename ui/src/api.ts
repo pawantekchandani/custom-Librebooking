@@ -265,7 +265,8 @@ export interface Booking {
   advance: number // total of payments
   pending: number // confirmed bookings only: total not yet received
   holdUntil: string // YYYY-MM-DD or ''
-  notes: string
+  notes: string // the customer sees these
+  privateNotes: string // staff only, never sent to the customer
   bookedBy: string // LibreBooking owner of the reservation
   bookedById: string
   createdBy: string
@@ -300,7 +301,8 @@ export interface BookingDetails {
   decoAmount: number
   payments: Payment[]
   holdUntil: string
-  notes: string
+  notes: string // the customer sees these
+  privateNotes: string // staff only, never sent to the customer
   createdBy: string
   createdAt: string
   edits: EditEntry[]
@@ -344,6 +346,8 @@ export function buildDescription(d: BookingDetails): string {
   lines.push(`Advance: ${total}`)
   if (d.holdUntil) lines.push(`Hold until: ${d.holdUntil}`)
   if (d.notes.trim()) lines.push(`Notes: ${oneLine(d.notes)}`)
+  // The server relies on this exact key to keep private notes away from the customer.
+  if (d.privateNotes.trim()) lines.push(`Private notes: ${oneLine(d.privateNotes)}`)
   // Older bookings have no Created line; their creator comes from LibreBooking and is not written here.
   if (d.createdBy && d.createdAt) lines.push(`Created: ${d.createdAt} | ${oneLine(d.createdBy)}`)
   for (const p of d.payments) lines.push(`Payment: ${p.date} | ${p.amount} | ${oneLine(p.by)}${p.mode ? ` | ${p.mode}` : ''}`)
@@ -404,6 +408,7 @@ function toBooking(r: RawReservation): Booking {
     pending: advance > 0 ? Math.max(total - advance, 0) : 0,
     holdUntil: d['Hold until'] ?? '',
     notes: d['Notes'] ?? '',
+    privateNotes: d['Private notes'] ?? '',
     bookedBy,
     bookedById: String(r.userId),
     createdBy: created?.by || bookedBy,
@@ -437,7 +442,8 @@ export interface NewBooking {
   decoAmount: number
   payments: Payment[]
   holdUntil: string
-  notes: string
+  notes: string // the customer sees these
+  privateNotes: string // staff only, never sent to the customer
 }
 
 // ---------- Files attached to a booking ----------
@@ -556,7 +562,7 @@ export async function saveBooking(b: Booking, place: Placement, details: Booking
 const placementOf = (b: Booking): Placement => ({ hallId: b.hallId, date: b.date, start: b.start, end: b.end })
 export const detailsOf = (b: Booking): BookingDetails => ({
   customer: b.customer, phone: b.phone, guests: b.guests, event: b.event, amount: b.amount, dj: b.dj, djAmount: b.djAmount, deco: b.deco, decoAmount: b.decoAmount, payments: b.payments,
-  holdUntil: b.holdUntil, notes: b.notes, createdBy: b.createdBy, createdAt: b.createdAt, edits: b.edits,
+  holdUntil: b.holdUntil, notes: b.notes, privateNotes: b.privateNotes, createdBy: b.createdBy, createdAt: b.createdAt, edits: b.edits,
 })
 
 /** Adds advance payments (one or more parts). Any total above zero makes the booking confirmed. */

@@ -1,0 +1,5 @@
+{
+    "description": "mPDF for the Baithak booking PDF. Kept apart from LibreBooking's own vendor folder.",
+    "require": { "mpdf/mpdf": "^8.2" },
+    "config": { "platform": { "php": "8.5.0" } }
+}

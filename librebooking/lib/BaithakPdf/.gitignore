@@ -1,0 +1,8 @@
+# Only the fonts the booking PDF uses are kept in git: English and ₹ (DejaVu), Hindi (Free).
+vendor/mpdf/mpdf/ttfonts/*
+!vendor/mpdf/mpdf/ttfonts/DejaVuSans.ttf
+!vendor/mpdf/mpdf/ttfonts/DejaVuSans-Bold.ttf
+!vendor/mpdf/mpdf/ttfonts/FreeSans.ttf
+!vendor/mpdf/mpdf/ttfonts/FreeSansBold.ttf
+!vendor/mpdf/mpdf/ttfonts/FreeSerif.ttf
+!vendor/mpdf/mpdf/ttfonts/FreeSerifBold.ttf

@@ -110,14 +110,17 @@ class BaithakBookingRules
 
     public const MAX_NOTE_WORDS = 1000;
 
-    /** Notes can have at most 1000 words. Returns an error text or null. */
+    /** Notes and private notes can have at most 1000 words each. Returns an error text or null. */
     public static function NotesError(?string $description): ?string
     {
         foreach (explode("\n", (string)$description) as $line) {
-            if (str_starts_with($line, 'Notes:')) {
-                $words = preg_split('/\s+/u', trim(substr($line, 6)), -1, PREG_SPLIT_NO_EMPTY);
+            foreach (['Notes:' => 'Notes', 'Private notes:' => 'Internal/Private notes'] as $key => $label) {
+                if (!str_starts_with($line, $key)) {
+                    continue;
+                }
+                $words = preg_split('/\s+/u', trim(substr($line, strlen($key))), -1, PREG_SPLIT_NO_EMPTY);
                 if (count($words) > self::MAX_NOTE_WORDS) {
-                    return 'Notes can have at most ' . self::MAX_NOTE_WORDS . ' words.';
+                    return $label . ' can have at most ' . self::MAX_NOTE_WORDS . ' words.';
                 }
             }
         }

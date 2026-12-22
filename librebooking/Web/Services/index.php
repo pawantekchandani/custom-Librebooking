@@ -122,6 +122,9 @@ $app->run();
 // Baithak: log every request made with an API token, after its response is built.
 ApiTokens::LogRequest((int)$app->response()->status(), (string)$app->response()->body());
 
+// Baithak: WhatsApp message for a new or changed booking, after the response is sent.
+BaithakWhatsApp::SendQueued();
+
 function RegisterApiTokens(SlimServer $server, SlimWebServiceRegistry $registry)
 {
     $webService = new ApiTokensWebService($server);

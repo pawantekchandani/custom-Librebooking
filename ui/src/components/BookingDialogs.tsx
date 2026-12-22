@@ -115,13 +115,14 @@ function AddOnFields({ name, value, onChange, id, placeholder }: { name: string;
 const wordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length
 const MAX_NOTE_WORDS = 1000
 
-/** The notes box with a word count. */
-function NotesField({ id, value, onChange, placeholder }: { id: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+/** A notes box with a hint and a word count. */
+function NotesField({ id, label, hint, value, onChange, placeholder }: { id: string; label: string; hint: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
   const n = wordCount(value)
   return (
     <div className="field">
-      <label htmlFor={id}>Notes</label>
-      <textarea id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} rows={4} />
+      <label htmlFor={id}>{label}</label>
+      <textarea id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} rows={4} aria-describedby={`${id}-hint`} />
+      <span id={`${id}-hint`} className="muted" style={{ fontSize: 13 }}>{hint}</span>
       <span className={n > MAX_NOTE_WORDS ? 'error-text' : 'muted'} style={{ fontSize: 13 }}>{n} / {MAX_NOTE_WORDS} words</span>
     </div>
   )
@@ -246,7 +247,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
   const [others] = useState(() => findAll(hall.id, date, slot))
   const defaultHold = [addDays(today(), HOLD_DAYS), date].sort()[0]
   const [f, setF] = useState({
-    customer: '', phone: '', guests: initialGuests ? String(initialGuests) : '', event: EVENT_TYPES[0], amount: '', holdUntil: defaultHold, notes: '',
+    customer: '', phone: '', guests: initialGuests ? String(initialGuests) : '', event: EVENT_TYPES[0], amount: '', holdUntil: defaultHold, notes: '', privateNotes: '',
   })
   const [rows, setRows] = useState<PayRow[]>([emptyRow(session.name)])
   const [dj, setDj] = useState<AddOn>({ on: '', amount: '' })
@@ -273,12 +274,13 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     const bad = amountError(f.amount, rowsTotal(rows), dj, deco)
     if (bad) return setErr(bad)
     if (wordCount(f.notes) > MAX_NOTE_WORDS) return setErr(`Notes can have at most ${MAX_NOTE_WORDS} words.`)
+    if (wordCount(f.privateNotes) > MAX_NOTE_WORDS) return setErr(`Internal/Private notes can have at most ${MAX_NOTE_WORDS} words.`)
     if (others.length && !askDouble) return setAskDouble(true)
     setBusy(true)
     try {
       const { referenceNumber } = await createBooking({
         hallId: hall.id, date, slot, customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10),
-        guests, event: f.event, amount: amountOf(f.amount), dj: dj.on === 'yes', djAmount: addOnTotal(dj), deco: deco.on === 'yes', decoAmount: addOnTotal(deco), payments, holdUntil: f.holdUntil, notes: f.notes.trim(),
+        guests, event: f.event, amount: amountOf(f.amount), dj: dj.on === 'yes', djAmount: addOnTotal(dj), deco: deco.on === 'yes', decoAmount: addOnTotal(deco), payments, holdUntil: f.holdUntil, notes: f.notes.trim(), privateNotes: f.privateNotes.trim(),
       }, session)
       const failed = referenceNumber ? await uploadAll(referenceNumber, files) : files.map((x) => x.name)
       if (failed.length) window.alert(`The booking is saved, but these files did not upload: ${failed.join(', ')}. Open the booking and add them again.`)
@@ -339,7 +341,8 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
         <AddOnFields name="Decoration" id="new-deco" placeholder="20000" value={deco} onChange={(d) => { setDeco(d); setErr(''); setAskDouble(false) }} />
         {amountOf(f.amount) > 0 && addOnTotal(dj) + addOnTotal(deco) > 0 && <p className="muted">Total amount: <b>{fmtMoney(amountOf(f.amount) + addOnTotal(dj) + addOnTotal(deco))}</b> (hall {fmtMoney(amountOf(f.amount))}{addOnTotal(dj) > 0 && ` + DJ ${fmtMoney(addOnTotal(dj))}`}{addOnTotal(deco) > 0 && ` + decoration ${fmtMoney(addOnTotal(deco))}`})</p>}
         <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount) + addOnTotal(dj) + addOnTotal(deco)} />
-        <NotesField id="n" value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} placeholder="Menu, special requests" />
+        <NotesField id="n" label="Notes" hint="The customer will see this on WhatsApp." value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} placeholder="Menu, special requests" />
+        <NotesField id="pn" label="Internal/Private notes" hint="Only staff can see this. It is not sent to the customer." value={f.privateNotes} onChange={(v) => { setF({ ...f, privateNotes: v }); setErr('') }} />
         <FilePicker files={files} setFiles={setFiles} onError={setErr} />
         <p className="muted">No advance: the booking is tentative. With an advance: it is confirmed.</p>
         {err && <p className="error-text" role="alert">{err}</p>}
@@ -435,6 +438,7 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
         {b.status === 'confirmed' && b.total > 0 && (<><dt>Pending payment</dt><dd><b>{fmtMoney(b.pending)}</b></dd></>)}
         <dt>Created by</dt><dd>{b.createdBy}{b.createdAt && <span className="muted"> · {fmtStamp(b.createdAt)}</span>}</dd>
         {b.notes && (<><dt>Notes</dt><dd>{b.notes}</dd></>)}
+        {b.privateNotes && (<><dt>Internal/Private notes</dt><dd>{b.privateNotes}</dd></>)}
       </dl>
 
       <section className="detail-block">
@@ -480,7 +484,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
   const toast = useToast()
   const [f, setF] = useState({
     hallId: b.hallId, date: b.date, start: b.start, customer: b.customer, phone: b.phone, guests: String(b.guests || ''), amount: b.amount ? String(b.amount) : '',
-    event: b.event, holdUntil: b.holdUntil, notes: b.notes, reason: '',
+    event: b.event, holdUntil: b.holdUntil, notes: b.notes, privateNotes: b.privateNotes, reason: '',
   })
   const [rows, setRows] = useState<PayRow[]>(b.payments.length ? rowsOf(b.payments) : [emptyRow(session.name)])
   const [dj, setDj] = useState<AddOn>(addOnOf(b.dj, b.djAmount))
@@ -507,13 +511,14 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
     const bad = amountError(f.amount, rowsTotal(rows), dj, deco)
     if (bad) return setErr(bad)
     if (wordCount(f.notes) > MAX_NOTE_WORDS) return setErr(`Notes can have at most ${MAX_NOTE_WORDS} words.`)
+    if (wordCount(f.privateNotes) > MAX_NOTE_WORDS) return setErr(`Internal/Private notes can have at most ${MAX_NOTE_WORDS} words.`)
     if (f.reason.trim().length < 5) return setErr('Write the reason for this edit.')
     setBusy(true)
     try {
       await editBooking(
         b,
         { hallId: hall.id, date: f.date, start: slot.start, end: slot.end },
-        { ...detailsOf(b), customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10), guests, event: f.event, amount: amountOf(f.amount), dj: dj.on === 'yes', djAmount: addOnTotal(dj), deco: deco.on === 'yes', decoAmount: addOnTotal(deco), payments, holdUntil: f.holdUntil, notes: f.notes.trim() },
+        { ...detailsOf(b), customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10), guests, event: f.event, amount: amountOf(f.amount), dj: dj.on === 'yes', djAmount: addOnTotal(dj), deco: deco.on === 'yes', decoAmount: addOnTotal(deco), payments, holdUntil: f.holdUntil, notes: f.notes.trim(), privateNotes: f.privateNotes.trim() },
         session.name,
         f.reason.trim(),
       )
@@ -553,7 +558,8 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
         <AddOnFields name="DJ" id="edit-dj" placeholder="15000" value={dj} onChange={(d) => { setDj(d); setErr('') }} />
         <AddOnFields name="Decoration" id="edit-deco" placeholder="20000" value={deco} onChange={(d) => { setDeco(d); setErr('') }} />
         <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount) + addOnTotal(dj) + addOnTotal(deco)} />
-        <NotesField id="en" value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} />
+        <NotesField id="en" label="Notes" hint="The customer will see this on WhatsApp." value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} />
+        <NotesField id="epn" label="Internal/Private notes" hint="Only staff can see this. It is not sent to the customer." value={f.privateNotes} onChange={(v) => { setF({ ...f, privateNotes: v }); setErr('') }} />
         <div className="field"><label htmlFor="er">Reason for this edit (everyone can see it)</label><textarea id="er" className="input" value={f.reason} onChange={set('reason')} placeholder="Customer moved the event to the next day" /></div>
         {err && <p className="error-text" role="alert">{err}</p>}
       </form>
