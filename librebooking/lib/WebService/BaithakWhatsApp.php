@@ -4,7 +4,7 @@
  * Baithak: WhatsApp messages to the customer, through Meta's WhatsApp Cloud API.
  *
  * - booking_details goes out on every new booking.
- * - booking_updated goes out when the date, time, status or anything related to money changes.
+ * - booking_updated goes out when the hall, date, time, status or anything related to money changes.
  * Both carry a PDF with all booking details and the full Notes.
  * "Private notes" are for staff only. They must never be added to the message or to the PDF.
  *
@@ -94,7 +94,7 @@ class BaithakWhatsApp
         if ($before === null || $after === null) {
             return;
         }
-        foreach (['date', 'time', 'status', 'amount', 'dj', 'decoration', 'payments'] as $key) {
+        foreach (['hall', 'date', 'time', 'status', 'amount', 'dj', 'decoration', 'payments'] as $key) {
             if ($before[$key] !== $after[$key]) {
                 self::$queued = [$ref, 'booking_updated'];
                 return;
