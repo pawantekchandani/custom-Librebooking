@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { API_URL, createApiToken, getApiTokenLog, getApiTokens, revokeApiToken, type ApiToken, type ApiTokenLogEntry } from '../api'
-import { Modal, useToast } from '../components/ui'
-import { addDays, fmtInstant, today } from '../dates'
+import { DateInput, Modal, useToast } from '../components/ui'
+import { addDays, fmtInstant, fmtShort, today } from '../dates'
 
 const EXPIRY: { id: string; label: string; days: number | null }[] = [
   { id: 'never', label: 'Never expires', days: null },
@@ -138,8 +138,8 @@ function CreateTokenDialog({ onClose, onCreated }: { onClose: () => void; onCrea
             {EXPIRY.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
           </select>
         </div>
-        {expiry === 'custom' && <div className="field"><label htmlFor="td">Works until the end of</label><input id="td" className="input" type="date" value={custom} min={today()} onChange={(e) => { setCustom(e.target.value); setErr('') }} /></div>}
-        <p className="muted">{expiresOn ? `The token works until the end of ${expiresOn}.` : 'The token works until someone revokes it.'} It can do everything you can do.</p>
+        {expiry === 'custom' && <div className="field"><label htmlFor="td">Works until the end of</label><DateInput id="td" value={custom} min={today()} onChange={(e) => { setCustom(e.target.value); setErr('') }} /></div>}
+        <p className="muted">{expiresOn ? `The token works until the end of ${fmtShort(expiresOn)}.` : 'The token works until someone revokes it.'} It can do everything you can do.</p>
         {err && <p className="error-text" role="alert">{err}</p>}
       </form>
     </Modal>

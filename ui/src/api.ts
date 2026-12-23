@@ -43,8 +43,8 @@ export function saveSession(s: Session | null) {
   else localStorage.removeItem(SESSION_KEY)
 }
 
-async function request<T>(method: string, path: string, body?: unknown, session = loadSession()): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+async function request<T>(method: string, path: string, body?: unknown, session = loadSession(), extra: Record<string, string> = {}): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...extra }
   if (session) {
     headers['X-Booked-SessionToken'] = session.token
     headers['X-Booked-UserId'] = session.userId
@@ -551,7 +551,8 @@ export async function openFile(ref: string, file: BookingFile) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-export async function createBooking(b: NewBooking, session: Session) {
+/** filesToFollow holds back the WhatsApp message, so that it can be sent after the files are uploaded. */
+export async function createBooking(b: NewBooking, session: Session, filesToFollow = false) {
   return request<{ referenceNumber: string }>('POST', '/Reservations/', {
     resourceId: Number(b.hallId),
     startDateTime: `${b.date}T${b.slot.start}:00${TZ_OFFSET}`,
@@ -561,7 +562,12 @@ export async function createBooking(b: NewBooking, session: Session) {
     userId: Number(session.userId),
     termsAccepted: true,
     allowParticipation: false,
-  })
+  }, session, filesToFollow ? { 'X-Baithak-Send-Later': '1' } : {})
+}
+
+/** Sends the booking on WhatsApp to the customer and the staff. */
+export async function sendWhatsApp(ref: string): Promise<{ name: string; sent: boolean }[]> {
+  return (await request<{ results: { name: string; sent: boolean }[] }>('POST', `/BaithakWhatsApp/${ref}`)).results
 }
 
 /** Where and when a booking is. Changing these moves the booking. */
@@ -653,6 +659,25 @@ export async function setRole(userId: string, role: Role) {
     else members.delete(Number(userId))
     await request('POST', `/Groups/${g.id}/Users`, { userIds: [...members] })
   }
+}
+
+export interface StaffNumber {
+  name: string
+  phone: string
+  slack?: string // Slack member ID
+}
+
+export async function getSlackMembers(): Promise<{ id: string; name: string }[]> {
+  return (await request<{ members: { id: string; name: string }[] }>('GET', '/BaithakStaffNumbers/slack')).members
+}
+
+/** The staff who get every booking on WhatsApp and Slack. Admin only. */
+export async function getStaffNumbers(): Promise<StaffNumber[]> {
+  return (await request<{ staff: StaffNumber[] }>('GET', '/BaithakStaffNumbers/')).staff
+}
+
+export async function saveStaffNumbers(staff: StaffNumber[]): Promise<StaffNumber[]> {
+  return (await request<{ staff: StaffNumber[] }>('POST', '/BaithakStaffNumbers/', { staff })).staff
 }
 
 // ---------- API tokens (Baithak endpoints, admin only) ----------

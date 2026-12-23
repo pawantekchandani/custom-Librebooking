@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import type { Booking, Status } from '../api'
-import { addDays, fmtLong, today } from '../dates'
+import { addDays, fmtLong, fmtShort, today } from '../dates'
 
 export type CellState = Status | 'free' | 'closed'
 
@@ -74,6 +74,28 @@ export function Modal({ title, subtitle, onClose, children, footer }: {
   )
 }
 
+/** A date box that always shows MM/DD/YY. A plain date input shows the format of the device. */
+export function DateInput({ value, className = '', style, ...rest }: Omit<ComponentProps<'input'>, 'type' | 'value'> & { value: string }) {
+  const openPicker = (el: HTMLInputElement) => {
+    try { el.showPicker() } catch { /* an old browser opens it by itself */ }
+  }
+  return (
+    <div className={`date-input ${className}`}>
+      <input
+        {...rest} className="input" style={style} type="date" value={value}
+        onClick={(e) => openPicker(e.currentTarget)}
+        onKeyDown={(e) => {
+          // The browser's own text is hidden, so a date is picked and not typed.
+          if (e.key === 'Tab' || e.key === 'Escape' || e.metaKey || e.ctrlKey) return
+          e.preventDefault()
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') openPicker(e.currentTarget)
+        }}
+      />
+      <span className={`input date-text${value ? '' : ' muted'}`} style={style} aria-hidden="true">{value ? fmtShort(value) : 'MM/DD/YY'}</span>
+    </div>
+  )
+}
+
 export function DatePager({ date, onChange, step = 1, label }: {
   date: string
   onChange: (d: string) => void
@@ -85,7 +107,7 @@ export function DatePager({ date, onChange, step = 1, label }: {
       <button className="btn icon-btn" onClick={() => onChange(addDays(date, -step))} aria-label="Previous">‹</button>
       <button className="btn" onClick={() => onChange(today())}>Today</button>
       <button className="btn icon-btn" onClick={() => onChange(addDays(date, step))} aria-label="Next">›</button>
-      <input className="input pager-date" type="date" value={date} onChange={(e) => e.target.value && onChange(e.target.value)} />
+      <DateInput className="pager-date" aria-label="Date" value={date} onChange={(e) => e.target.value && onChange(e.target.value)} />
       {label !== '' && <h2 style={{ marginLeft: 8 }}>{label ?? fmtLong(date)}</h2>}
     </div>
   )

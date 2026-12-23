@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { PAY_MODES, getBookings, type Booking } from '../api'
 import { useBookingDialogs } from '../components/BookingDialogs'
 import { ReportExport } from '../components/ReportExport'
-import { StatusPill } from '../components/ui'
+import { DateInput, StatusPill } from '../components/ui'
 import { useData, WINDOW_DAYS } from '../data'
 import { addDays, fmtMedium, fmtMoney, fmtStamp, fmtTime, today, weekStart } from '../dates'
 
@@ -246,8 +246,8 @@ export function Report() {
               <option value="payment">Date advance was received</option>
             </select>
           </div>
-          <div className="field"><label htmlFor="rf-from">From</label><input id="rf-from" className="input" type="date" value={f.from} min={minDate} max={f.to} onChange={(e) => e.target.value && set('from', e.target.value)} /></div>
-          <div className="field"><label htmlFor="rf-to">To</label><input id="rf-to" className="input" type="date" value={f.to} min={f.from} max={maxDate} onChange={(e) => e.target.value && set('to', e.target.value)} /></div>
+          <div className="field"><label htmlFor="rf-from">From</label><DateInput id="rf-from" value={f.from} min={minDate} max={f.to} onChange={(e) => e.target.value && set('from', e.target.value)} /></div>
+          <div className="field"><label htmlFor="rf-to">To</label><DateInput id="rf-to" value={f.to} min={f.from} max={maxDate} onChange={(e) => e.target.value && set('to', e.target.value)} /></div>
           {select('hall', 'Hall', halls.map((h) => [h.id, h.name]))}
           {select('slot', 'Slot', slots.map((s) => [s.start, s.label]))}
           {select('status', 'Status', [['confirmed', 'Confirmed'], ['tentative', 'Tentative']])}
@@ -301,7 +301,7 @@ export function Report() {
                 const last = b.edits[b.edits.length - 1]
                 return (
                   <tr key={b.ref} className="clickable" onClick={() => openView(b)}>
-                    <td data-label="Date">{fmtMedium(b.date)}{b.date.slice(0, 4) !== today().slice(0, 4) && ` ${b.date.slice(0, 4)}`}<div className="sub">{slotLabel(b.start)} · {fmtTime(b.start)} – {fmtTime(b.end)}</div></td>
+                    <td data-label="Date">{fmtMedium(b.date)}<div className="sub">{slotLabel(b.start)} · {fmtTime(b.start)} – {fmtTime(b.end)}</div></td>
                     <td data-label="Hall">{b.hallName}</td>
                     <td data-label="Customer">{b.customer}<div className="sub">{b.event}{b.guests ? ` · ${b.guests} guests` : ''}</div></td>
                     <td data-label="Status"><StatusPill state={b.status} /></td>
@@ -320,7 +320,7 @@ export function Report() {
       {exporting && (
         <ReportExport
           rows={shown}
-          period={searching ? `Search: ${f.search.trim()}` : `${{ event: 'Event date', created: 'Booking made', payment: 'Advance received' }[f.basis]}: ${fmtMedium(f.from)} ${f.from.slice(0, 4)} to ${fmtMedium(f.to)} ${f.to.slice(0, 4)}`}
+          period={searching ? `Search: ${f.search.trim()}` : `${{ event: 'Event date', created: 'Booking made', payment: 'Advance received' }[f.basis]}: ${fmtMedium(f.from)} to ${fmtMedium(f.to)}`}
           slotLabel={slotLabel}
           onClose={() => setExporting(false)}
         />

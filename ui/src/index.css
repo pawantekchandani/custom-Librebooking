@@ -128,7 +128,14 @@ button.link { background: none; border: 0; padding: 0; color: var(--maroon-700, 
   font-size: 18px; outline: none; width: 100%;
 }
 textarea.input { height: 90px; padding: 12px 14px; resize: vertical; }
+/* The hint text goes away as soon as the user clicks into the box. */
+textarea.input:focus::placeholder { color: transparent; }
 .input:focus { border-color: var(--gold-500); box-shadow: 0 0 0 3px var(--gold-100); }
+/* The browser's own date text is hidden. .date-text shows the date as MM/DD/YY on top of it. */
+.date-input { position: relative; width: 100%; }
+.date-input input { color: transparent; cursor: pointer; }
+.date-input input::-webkit-datetime-edit, .date-input input::-webkit-date-and-time-value { opacity: 0; }
+.date-input .date-text { position: absolute; inset: 0; display: flex; align-items: center; border-color: transparent; background: none; pointer-events: none; white-space: nowrap; }
 .error-text { color: var(--danger-fg); font-size: 15px; }
 
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

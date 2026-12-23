@@ -79,6 +79,13 @@ class BaithakFiles
         ], $rows);
     }
 
+    /** The files of a booking with their place on disk, in upload order. */
+    public static function Attached(string $ref): array
+    {
+        $rows = self::Rows('SELECT `file_name`, `extension`, `stored_name` FROM `baithak_files` WHERE `reference_number` = @ref ORDER BY `file_id`', ['@ref' => $ref]);
+        return array_map(fn($r) => ['name' => $r['file_name'], 'extension' => $r['extension'], 'path' => self::Dir() . '/' . $r['stored_name']], $rows);
+    }
+
     public static function Find(string $ref, int $fileId): ?array
     {
         return self::Rows('SELECT * FROM `baithak_files` WHERE `reference_number` = @ref AND `file_id` = @id', ['@ref' => $ref, '@id' => $fileId])[0] ?? null;

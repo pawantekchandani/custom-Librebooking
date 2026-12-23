@@ -3,11 +3,14 @@
 /**
  * Baithak: WhatsApp messages to the customer, through Meta's WhatsApp Cloud API.
  *
+ * - Each message goes to the customer and to the staff numbers that the admin saves in the app.
  * - booking_details goes out on every new booking.
  * - booking_updated goes out when the hall, date, time, status or anything related to money changes.
- * Both carry a PDF with all booking details and the full Notes.
+ * Both carry a PDF with all booking details, the full Notes and the photos and PDF files of the booking.
+ * A signed-in user can also send booking_details again from the booking screen.
  * "Private notes" are for staff only. They must never be added to the message or to the PDF.
  *
+ * Staff with a Slack account also get the booking as a Slack DM (BaithakSlack).
  * Settings are in config/baithak_whatsapp.php on the server (never in git). Without that file nothing is sent.
  * A failed message never blocks a booking. Every result is one line in baithak-files/whatsapp.log.
  */
@@ -19,6 +22,74 @@ class BaithakWhatsApp
     {
         $file = ROOT_DIR . 'config/baithak_whatsapp.php';
         return is_file($file) ? require $file : null;
+    }
+
+    public static function SlackToken(): string
+    {
+        return self::Settings()['slack_token'] ?? '';
+    }
+
+    private static function StaffFile(): string
+    {
+        return ROOT_DIR . 'baithak-files/whatsapp_staff.json';
+    }
+
+    /** The staff receivers, as ['name' => ..., 'phone' => ..., 'slack' => ...]. Before the first save they come from the settings file. */
+    public static function Staff(): array
+    {
+        if (is_file(self::StaffFile())) {
+            return json_decode((string)file_get_contents(self::StaffFile()), true) ?: [];
+        }
+        $staff = [];
+        foreach (self::Settings()['staff'] ?? [] as $name => $phone) {
+            $staff[] = ['name' => (string)$name, 'phone' => (string)$phone];
+        }
+        return $staff;
+    }
+
+    /** Replaces the staff receivers. Returns an error text, or null when saved. */
+    public static function SaveStaff(array $rows): ?string
+    {
+        if (count($rows) > 30) {
+            return 'At most 30 numbers can be saved.';
+        }
+        $clean = [];
+        $used = [];
+        foreach ($rows as $row) {
+            $name = trim(preg_replace('/\s+/u', ' ', (string)($row->name ?? '')));
+            $typed = trim((string)($row->phone ?? ''));
+            $phone = substr(preg_replace('/\D/', '', $typed), -10);
+            $slack = trim((string)($row->slack ?? ''));
+            if ($name === '' || mb_strlen($name) > 60) {
+                return 'Enter a name of 1 to 60 characters for each person.';
+            }
+            if ($typed !== '' && !preg_match('/^[6-9]\d{9}$/', $phone)) {
+                return "$name: enter a 10-digit mobile number.";
+            }
+            if ($slack !== '' && !preg_match('/^[UW][A-Z0-9]{6,20}$/', $slack)) {
+                return "$name: choose a Slack account from the list.";
+            }
+            if ($phone === '' && $slack === '') {
+                return "$name: add a mobile number or a Slack account.";
+            }
+            if ($phone !== '' && isset($used[$phone])) {
+                return "The number $phone is entered twice.";
+            }
+            if ($slack !== '' && isset($used[$slack])) {
+                return "$name: this Slack account is entered twice.";
+            }
+            $used[$phone] = $used[$slack] = true;
+            $clean[] = ['name' => $name, 'phone' => $phone, 'slack' => $slack];
+        }
+        $dir = dirname(self::StaffFile());
+        if (!is_dir($dir)) {
+            mkdir($dir, 0750, true);
+            file_put_contents($dir . '/.htaccess', "Require all denied\n");
+        }
+        if (file_put_contents(self::StaffFile(), json_encode($clean, JSON_UNESCAPED_UNICODE), LOCK_EX) === false) {
+            return 'The numbers could not be saved on the server.';
+        }
+        return null;
     }
 
     /** The stored booking with everything the message needs, or null. */
@@ -68,7 +139,7 @@ class BaithakWhatsApp
             'event' => $f['Event'] ?? '',
             'guests' => $f['Guests'] ?? '',
             'hall' => $row['hall'],
-            'date' => $start->format('D, j M Y'),
+            'date' => $start->format('D, m/d/y'),
             'time' => $start->format('g:i A') . ' to ' . $end->format('g:i A'),
             'status' => $advance > 0 ? 'Confirmed' : 'Tentative',
             'amount' => $amount,
@@ -84,6 +155,10 @@ class BaithakWhatsApp
     /** Call after a booking is created. */
     public static function Created(string $ref): void
     {
+        // The app sends this header when files are still to be uploaded. It asks for the send after the upload.
+        if (($_SERVER['HTTP_X_BAITHAK_SEND_LATER'] ?? '') === '1') {
+            return;
+        }
         self::$queued = [$ref, 'booking_details'];
     }
 
@@ -120,21 +195,61 @@ class BaithakWhatsApp
             fastcgi_finish_request();
         }
         ignore_user_abort(true);
-        try {
-            self::Record($ref, $template, 'sent ' . self::Send($settings, self::Load($ref), $template));
-        } catch (Throwable $e) {
-            self::Record($ref, $template, 'FAILED ' . $e->getMessage());
-        }
+        set_time_limit(180);
+        self::Deliver($settings, $ref, $template);
     }
 
-    private static function Send(array $settings, ?array $b, string $template): string
+    /** WhatsApp first, then Slack. A failure in one does not stop the other. */
+    private static function Deliver(array $settings, string $ref, string $template): array
+    {
+        $b = self::Load($ref);
+        $results = [];
+        try {
+            $results = self::Send($settings, $b, $template);
+        } catch (Throwable $e) {
+            self::Record($ref, $template, 'FAILED ' . $e->getMessage());
+            $results[] = ['name' => 'WhatsApp', 'sent' => false];
+        }
+        if ($b !== null) {
+            $results = array_merge($results, BaithakSlack::Send($settings, $b, $template, self::Staff()));
+        }
+        return $results;
+    }
+
+    /** Sends booking_details now. Returns one ['name' => ..., 'sent' => bool] for each receiver. */
+    public static function SendNow(string $ref): array
+    {
+        $settings = self::Settings();
+        if ($settings === null) {
+            throw new RuntimeException('WhatsApp is not set up on the server.');
+        }
+        set_time_limit(180);
+        return self::Deliver($settings, $ref, 'booking_details');
+    }
+
+    private static function Send(array $settings, ?array $b, string $template): array
     {
         if ($b === null) {
             throw new RuntimeException('Booking not found.');
         }
-        $phone = substr(preg_replace('/\D/', '', $b['phone']), -10);
-        if (!preg_match('/^[6-9]\d{9}$/', $phone)) {
-            throw new RuntimeException('No valid mobile number.');
+        // Keyed by number, so a number gets only one copy. The customer is first.
+        $receivers = [];
+        $results = [];
+        foreach (array_merge([['name' => 'customer', 'phone' => $b['phone']]], self::Staff()) as $person) {
+            ['name' => $name, 'phone' => $number] = $person;
+            if ($number === '' && $name !== 'customer') {
+                continue; // Staff with Slack only.
+            }
+            $phone = substr(preg_replace('/\D/', '', (string)$number), -10);
+            if (preg_match('/^[6-9]\d{9}$/', $phone)) {
+                $receivers[$phone] ??= $name;
+            } else {
+                self::Record($b['ref'], $template, "FAILED $name: No valid mobile number.");
+                $results[] = ['name' => $name, 'sent' => false];
+            }
+        }
+        if (!$receivers) {
+            return $results;
         }
         $pdf = tempnam(sys_get_temp_dir(), 'bkpdf');
         try {
@@ -148,20 +263,30 @@ class BaithakWhatsApp
             unlink($pdf);
         }
         $text = static fn(string $v): array => ['type' => 'text', 'text' => $v === '' ? '-' : $v];
-        $sent = self::Call($settings, 'messages', json_encode([
-            'messaging_product' => 'whatsapp',
-            'to' => '91' . $phone,
-            'type' => 'template',
-            'template' => [
-                'name' => $template,
-                'language' => ['code' => 'en'],
-                'components' => [
-                    ['type' => 'header', 'parameters' => [['type' => 'document', 'document' => ['id' => $media['id'], 'filename' => 'Baithak-booking.pdf']]]],
-                    ['type' => 'body', 'parameters' => array_map($text, self::BodyValues($b))],
-                ],
-            ],
-        ], JSON_THROW_ON_ERROR));
-        return (string)($sent['messages'][0]['id'] ?? '');
+        foreach ($receivers as $phone => $name) {
+            // One refused number must not stop the others.
+            try {
+                $sent = self::Call($settings, 'messages', json_encode([
+                    'messaging_product' => 'whatsapp',
+                    'to' => '91' . $phone,
+                    'type' => 'template',
+                    'template' => [
+                        'name' => $template,
+                        'language' => ['code' => 'en'],
+                        'components' => [
+                            ['type' => 'header', 'parameters' => [['type' => 'document', 'document' => ['id' => $media['id'], 'filename' => 'Baithak-booking.pdf']]]],
+                            ['type' => 'body', 'parameters' => array_map($text, self::BodyValues($b))],
+                        ],
+                    ],
+                ], JSON_THROW_ON_ERROR));
+                self::Record($b['ref'], $template, "sent $name " . ($sent['messages'][0]['id'] ?? ''));
+                $results[] = ['name' => $name, 'sent' => true];
+            } catch (Throwable $e) {
+                self::Record($b['ref'], $template, "FAILED $name: " . $e->getMessage());
+                $results[] = ['name' => $name, 'sent' => false];
+            }
+        }
+        return $results;
     }
 
     /** The values {{1}} to {{8}} of both templates. Meta refuses line breaks, tabs and long runs of spaces in them. */
@@ -194,7 +319,7 @@ class BaithakWhatsApp
     private static function Day(string $date): string
     {
         $d = DateTime::createFromFormat('!Y-m-d', $date);
-        return $d ? $d->format('j M Y') : $date;
+        return $d ? $d->format('m/d/y') : $date;
     }
 
     /** 125000 becomes 1,25,000. */
@@ -227,7 +352,7 @@ class BaithakWhatsApp
         return $data;
     }
 
-    private static function Record(string $ref, string $template, string $result): void
+    public static function Record(string $ref, string $template, string $result): void
     {
         $dir = ROOT_DIR . 'baithak-files';
         if (!is_dir($dir)) {
@@ -285,6 +410,144 @@ class BaithakWhatsApp
         ]);
         $mpdf->SetTitle('Baithak booking');
         $mpdf->WriteHTML($html);
+        self::Attach($mpdf, BaithakFiles::Attached($b['ref']));
         return $mpdf->Output('', \Mpdf\Output\Destination::STRING_RETURN);
+    }
+
+    /** Adds photos and PDF files as extra pages. Other file types cannot go into a PDF, so their names are listed. */
+    private static function Attach(\Mpdf\Mpdf $mpdf, array $files): void
+    {
+        $left = [];
+        foreach ($files as $i => $file) {
+            try {
+                if ($file['extension'] === 'pdf') {
+                    $pages = $mpdf->setSourceFile($file['path']);
+                    for ($p = 1; $p <= $pages; $p++) {
+                        $page = $mpdf->importPage($p);
+                        $size = $mpdf->getTemplateSize($page);
+                        $mpdf->AddPageByArray(['orientation' => 'P', 'sheet-size' => [$size['width'], $size['height']]]);
+                        $mpdf->useTemplate($page, 0, 0, $size['width'], $size['height']);
+                    }
+                    continue;
+                }
+                $image = in_array($file['extension'], ['jpg', 'jpeg', 'png', 'webp'], true) ? self::Photo($file['path']) : null;
+                if ($image !== null) {
+                    $mpdf->imageVars["file$i"] = $image;
+                    $mpdf->AddPageByArray(['orientation' => 'P', 'sheet-size' => 'A4']);
+                    $mpdf->WriteHTML('<h2>' . htmlspecialchars($file['name'], ENT_QUOTES, 'UTF-8') . '</h2>'
+                        . '<img src="var:file' . $i . '" style="max-width: 174mm; max-height: 240mm;">');
+                    continue;
+                }
+            } catch (Throwable $e) {
+                error_log('Baithak WhatsApp PDF: ' . $e->getMessage());
+            }
+            $left[] = htmlspecialchars($file['name'], ENT_QUOTES, 'UTF-8');
+        }
+        if ($left) {
+            $mpdf->AddPageByArray(['orientation' => 'P', 'sheet-size' => 'A4']);
+            $mpdf->WriteHTML('<h2>Files not shown in this PDF</h2><p>' . implode('<br>', $left) . '</p>');
+        }
+    }
+
+    /** A photo as an upright JPEG of at most 1600 pixels, or null when it cannot be read. */
+    private static function Photo(string $path): ?string
+    {
+        $src = @imagecreatefromstring((string)file_get_contents($path));
+        if ($src === false) {
+            return null;
+        }
+        $turn = function_exists('exif_read_data') ? [3 => 180, 6 => -90, 8 => 90][@exif_read_data($path)['Orientation'] ?? 0] ?? 0 : 0;
+        if ($turn) {
+            $src = imagerotate($src, $turn, 0);
+        }
+        $w = imagesx($src);
+        $h = imagesy($src);
+        $scale = min(1, 1600 / max($w, $h));
+        $out = imagecreatetruecolor((int)round($w * $scale), (int)round($h * $scale));
+        imagefill($out, 0, 0, imagecolorallocate($out, 255, 255, 255));
+        imagecopyresampled($out, $src, 0, 0, 0, 0, imagesx($out), imagesy($out), $w, $h);
+        ob_start();
+        imagejpeg($out, null, 82);
+        return ob_get_clean();
+    }
+}
+
+class BaithakWhatsAppResponse extends RestResponse
+{
+    public function __construct(public array $results = [])
+    {
+    }
+}
+
+class BaithakStaffNumbersResponse extends RestResponse
+{
+    public function __construct(public array $staff = [])
+    {
+    }
+}
+
+class BaithakSlackMembersResponse extends RestResponse
+{
+    public function __construct(public array $members = [])
+    {
+    }
+}
+
+class BaithakStaffNumbersWebService
+{
+    public function __construct(private readonly IRestServer $server)
+    {
+    }
+
+    public function SlackMembers()
+    {
+        $members = [];
+        try {
+            $members = BaithakSlack::Members(BaithakWhatsApp::SlackToken());
+        } catch (Throwable $e) {
+            error_log('Baithak Slack: ' . $e->getMessage());
+        }
+        $this->server->WriteResponse(new BaithakSlackMembersResponse($members));
+    }
+
+    public function Get()
+    {
+        $this->server->WriteResponse(new BaithakStaffNumbersResponse(BaithakWhatsApp::Staff()));
+    }
+
+    public function Save()
+    {
+        $request = $this->server->GetRequest();
+        if (!is_array($request->staff ?? null)) {
+            $this->server->WriteResponse(new FailedResponse(['No list of numbers was received.']), RestResponse::BAD_REQUEST_CODE);
+            return;
+        }
+        $error = BaithakWhatsApp::SaveStaff($request->staff);
+        if ($error !== null) {
+            $this->server->WriteResponse(new FailedResponse([$error]), RestResponse::BAD_REQUEST_CODE);
+            return;
+        }
+        $this->Get();
+    }
+}
+
+class BaithakWhatsAppWebService
+{
+    public function __construct(private readonly IRestServer $server)
+    {
+    }
+
+    public function Send($referenceNumber)
+    {
+        if (BaithakWhatsApp::Load((string)$referenceNumber) === null) {
+            $this->server->WriteResponse(new FailedResponse(['This booking was not found.']), RestResponse::NOT_FOUND_CODE);
+            return;
+        }
+        try {
+            $this->server->WriteResponse(new BaithakWhatsAppResponse(BaithakWhatsApp::SendNow((string)$referenceNumber)));
+        } catch (Throwable $e) {
+            error_log('Baithak WhatsApp: ' . $e->getMessage());
+            $this->server->WriteResponse(new FailedResponse(['The WhatsApp message could not be sent.']), RestResponse::SERVER_ERROR);
+        }
     }
 }

@@ -59,6 +59,8 @@ RegisterAccounts($server, $registry);
 RegisterApiTokens($server, $registry);
 RegisterBaithakFiles($server, $registry);
 RegisterBaithakReportPdf($server, $registry);
+RegisterBaithakWhatsApp($server, $registry);
+RegisterBaithakStaffNumbers($server, $registry);
 
 $app->hook('slim.before.dispatch', function () use ($app, $server, $registry) {
     if (!Configuration::Instance()->GetKey(ConfigKeys::API_ENABLED, new BooleanConverter())) {
@@ -145,6 +147,24 @@ function RegisterBaithakFiles(SlimServer $server, SlimWebServiceRegistry $regist
     $category->AddSecurePost('/:referenceNumber', [$webService, 'Add'], 'BaithakAddFile');
     $category->AddSecureGet('/:referenceNumber/:fileId', [$webService, 'Open'], 'BaithakOpenFile');
     $category->AddSecureDelete('/:referenceNumber/:fileId', [$webService, 'Delete'], 'BaithakDeleteFile');
+    $registry->AddCategory($category);
+}
+
+function RegisterBaithakWhatsApp(SlimServer $server, SlimWebServiceRegistry $registry)
+{
+    $webService = new BaithakWhatsAppWebService($server);
+    $category = new SlimWebServiceRegistryCategory('BaithakWhatsApp');
+    $category->AddSecurePost('/:referenceNumber', [$webService, 'Send'], 'BaithakSendWhatsApp');
+    $registry->AddCategory($category);
+}
+
+function RegisterBaithakStaffNumbers(SlimServer $server, SlimWebServiceRegistry $registry)
+{
+    $webService = new BaithakStaffNumbersWebService($server);
+    $category = new SlimWebServiceRegistryCategory('BaithakStaffNumbers');
+    $category->AddAdminGet('/', [$webService, 'Get'], 'BaithakStaffNumbers');
+    $category->AddAdminPost('/', [$webService, 'Save'], 'BaithakSaveStaffNumbers');
+    $category->AddAdminGet('/slack', [$webService, 'SlackMembers'], 'BaithakSlackMembers');
     $registry->AddCategory($category);
 }
 

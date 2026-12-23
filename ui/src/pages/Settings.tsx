@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { getStaff, saveHall, setRole, type Hall, type Role, type StaffUser } from '../api'
+import { getStaff, getStaffNumbers, saveStaffNumbers, getSlackMembers, type StaffNumber, saveHall, setRole, type Hall, type Role, type StaffUser } from '../api'
 import { useSession } from '../auth'
 import { HOLD_DAYS } from '../components/BookingDialogs'
 import { Modal, StatusPill, useToast } from '../components/ui'
@@ -138,6 +138,61 @@ const ROLE_TEXT: Record<Role, string> = {
   admin: 'Everything, plus halls, slots and staff.',
 }
 
+/** The people who get every booking on WhatsApp and Slack, in any role, with or without a login. */
+function WhatsAppNumbers({ names }: { names: string[] }) {
+  const toast = useToast()
+  const [rows, setRows] = useState<StaffNumber[] | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [members, setMembers] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => { getSlackMembers().then(setMembers).catch(() => setErr('Could not load the Slack list.')) }, [])
+  useEffect(() => { getStaffNumbers().then(setRows).catch((e) => setErr((e as Error).message)) }, [])
+
+  const edit = (i: number, k: keyof StaffNumber, v: string) => { setRows(rows!.map((r, j) => (j === i ? { ...r, [k]: v } : r))); setErr('') }
+
+  async function save() {
+    setBusy(true)
+    setErr('')
+    try {
+      setRows(await saveStaffNumbers(rows!))
+      toast('Staff notifications saved.')
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+    setBusy(false)
+  }
+
+  return (
+    <section style={{ marginTop: 28 }}>
+      <h2>Staff notifications</h2>
+      <p className="muted">These people get every new and changed booking on WhatsApp and as a Slack message. Add each new staff member here.</p>
+      <div className="card">
+        {rows === null && !err && <p className="muted">Loading numbers…</p>}
+        {rows?.map((r, i) => (
+          <div className="pay-row" key={i} style={{ marginBottom: 8 }}>
+            <input className="input" value={r.name} list="staff-names" onChange={(e) => edit(i, 'name', e.target.value)} placeholder="Name" aria-label={`Name ${i + 1}`} />
+            <input className="input" value={r.phone} inputMode="tel" onChange={(e) => edit(i, 'phone', e.target.value)} placeholder="Mobile number" aria-label={`Mobile number ${i + 1}`} />
+            <select className="input" value={r.slack ?? ''} onChange={(e) => edit(i, 'slack', e.target.value)} aria-label={`Slack account ${i + 1}`}>
+              <option value="">No Slack</option>
+              {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              {r.slack && !members.some((m) => m.id === r.slack) && <option value={r.slack}>{r.slack}</option>}
+            </select>
+            <button type="button" className="btn ghost icon-btn" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`Remove ${r.name || 'number'}`}>×</button>
+          </div>
+        ))}
+        <datalist id="staff-names">{names.map((n) => <option key={n} value={n} />)}</datalist>
+        {err && <p className="error-text" role="alert">{err}</p>}
+        {rows && (
+          <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+            <button type="button" className="btn small" onClick={() => setRows([...rows, { name: '', phone: '', slack: '' }])}>+ Add person</button>
+            <button type="button" className="btn small primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
 export function SettingsStaff() {
   const session = useSession()
   const toast = useToast()
@@ -193,6 +248,7 @@ export function SettingsStaff() {
         {users === null && !err && <div className="empty">Loading staff…</div>}
       </div>
       <p className="muted" style={{ marginTop: 14 }}>You can't change your own role. LibreBooking's API cannot create logins, so "Add staff" opens LibreBooking's own user screen.</p>
+      <WhatsAppNumbers names={(users ?? []).map((u) => u.name)} />
     </>
   )
 }

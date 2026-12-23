@@ -22,17 +22,15 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000)
 }
 
-const fmt = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-IN', { ...opts, timeZone: 'UTC' })
-const long = fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-const medium = fmt({ weekday: 'short', day: 'numeric', month: 'short' })
-const short = fmt({ day: 'numeric', month: 'short' })
-const weekday = fmt({ weekday: 'short' })
+const longWeekday = new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'UTC' })
+const weekday = new Intl.DateTimeFormat('en-IN', { weekday: 'short', timeZone: 'UTC' })
 
 const at = (date: string) => new Date(`${date}T12:00:00Z`)
-export const fmtLong = (date: string) => long.format(at(date))
-export const fmtMedium = (date: string) => medium.format(at(date))
-export const fmtShort = (date: string) => short.format(at(date))
+/** Every date on screen is MM/DD/YY: "2026-12-19" → "12/19/26". */
+export const fmtShort = (date: string) => `${date.slice(5, 7)}/${date.slice(8, 10)}/${date.slice(2, 4)}`
 export const fmtWeekday = (date: string) => weekday.format(at(date))
+export const fmtMedium = (date: string) => `${fmtWeekday(date)}, ${fmtShort(date)}`
+export const fmtLong = (date: string) => `${longWeekday.format(at(date))}, ${fmtShort(date)}`
 
 export function fmtTime(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number)
@@ -45,16 +43,16 @@ export function fmtMoney(n: number): string {
   return `₹${n.toLocaleString('en-IN')}`
 }
 
-/** "YYYY-MM-DD HH:MM" → "19 Dec, 2:05 pm". */
+/** "YYYY-MM-DD HH:MM" → "12/19/26, 2:05 pm". */
 export function fmtStamp(stamp: string): string {
   const [d, t] = stamp.split(' ')
   if (!d) return ''
   return t ? `${fmtShort(d)}, ${fmtTime(t)}` : fmtShort(d)
 }
 
-const instant = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+const instant = new Intl.DateTimeFormat('en-US', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
 
-/** An ISO time (UTC) shown in India time, e.g. "19 Dec 2026, 7:44 pm". */
+/** An ISO time (UTC) shown in India time, e.g. "12/19/26, 7:44 pm". */
 export function fmtInstant(iso: string): string {
   return instant.format(new Date(iso)).replace(/\s?(AM|PM)$/, (m) => ' ' + m.trim().toLowerCase())
 }

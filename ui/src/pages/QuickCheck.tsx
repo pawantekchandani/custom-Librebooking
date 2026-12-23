@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Legend, StatusPill } from '../components/ui'
+import { DateInput, Legend, StatusPill } from '../components/ui'
 import { useData } from '../data'
 import { addDays, fmtLong, fmtWeekday, fmtShort, fmtTime, today } from '../dates'
 import { multiLabel } from '../components/ui'
@@ -34,7 +34,7 @@ export function QuickCheck() {
       <div className="card qc-search">
         <div className="field qc-date">
           <label htmlFor="qd">Event date</label>
-          <input id="qd" className="input" type="date" value={date} min={today()} onChange={(e) => e.target.value && setDate(e.target.value)} style={{ height: 56, fontSize: 20 }} />
+          <DateInput id="qd" value={date} min={today()} onChange={(e) => e.target.value && setDate(e.target.value)} style={{ height: 56, fontSize: 20 }} />
         </div>
         <div className="qc-count">
           <div className="muted">{fmtLong(date)}</div>

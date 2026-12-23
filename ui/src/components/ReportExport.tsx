@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { reportPdf, type Booking } from '../api'
-import { fmtMoney, fmtTime, today } from '../dates'
+import { fmtMoney, fmtShort, fmtTime, today } from '../dates'
 import { Modal, useToast } from './ui'
 
 /** Admin only: downloads the bookings shown in the report as CSV, Excel or PDF, with the chosen columns. */
@@ -18,8 +18,7 @@ interface Column {
   long?: boolean // in the PDF, long text goes on its own line below the booking
 }
 
-const dayFmt = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
-const fmtDay = (d: string) => (d ? dayFmt.format(new Date(`${d}T00:00:00Z`)) : '')
+const fmtDay = (d: string) => (d ? fmtShort(d) : '')
 const fmtDayTime = (stamp: string) => { const [d, t] = stamp.split(' '); return [fmtDay(d), t && fmtTime(t)].filter(Boolean).join(', ') }
 
 // The ticked ones are the columns of the report on screen.
@@ -44,7 +43,7 @@ const COLUMNS: Column[] = [
   { id: 'createdBy', label: 'Created by', type: 'text', get: (b) => b.createdBy, on: true, width: 20 },
   { id: 'createdAt', label: 'Created on', type: 'text', get: (b) => fmtDayTime(b.createdAt), on: false, width: 22 },
   { id: 'lastEdit', label: 'Last edit', type: 'text', get: (b) => { const e = b.edits[b.edits.length - 1]; return e ? `${e.by}, ${fmtDayTime(e.at)}: ${e.reason}` : '' }, on: true, width: 40, long: true },
-  { id: 'notes', label: 'Notes', type: 'text', get: (b) => b.notes, on: false, width: 40, long: true },
+  { id: 'notes', label: 'Customer Notes', type: 'text', get: (b) => b.notes, on: false, width: 40, long: true },
   { id: 'privateNotes', label: 'Internal/Private notes', type: 'text', get: (b) => b.privateNotes, on: false, width: 40, long: true },
 ]
 
@@ -83,7 +82,7 @@ export function ReportExport({ rows, period, slotLabel, onClose }: {
     const name = `baithak-report-${today()}.${format}`
     try {
       if (format === 'csv') {
-        const lines = [cols.map((c) => csvCell(c.label)), ...rows.map((b) => cols.map((c) => csvCell(c.get(b, slotLabel))))]
+        const lines = [cols.map((c) => csvCell(c.label)), ...rows.map((b) => cols.map((c) => { const v = c.get(b, slotLabel); return csvCell(c.type === 'date' ? fmtDay(String(v)) : v) }))]
         // The mark at the start tells Excel that the file is UTF-8, so Hindi text and ₹ show correctly.
         save(new Blob(['\uFEFF' + lines.map((l) => l.join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), name)
       } else if (format === 'xlsx') {
@@ -92,7 +91,7 @@ export function ReportExport({ rows, period, slotLabel, onClose }: {
         const body = rows.map((b) => cols.map((c) => {
           const v = c.get(b, slotLabel)
           if (v === '') return null
-          if (c.type === 'date') return { value: new Date(`${v}T00:00:00Z`), type: Date, format: 'dd mmm yyyy' }
+          if (c.type === 'date') return { value: new Date(`${v}T00:00:00Z`), type: Date, format: 'mm\\/dd\\/yy' }
           return c.type === 'number' ? { value: Number(v), type: Number, format: '#,##0' } : { value: String(v), type: String }
         }))
         save(await writeExcelFile([head, ...body], { sheet: 'Bookings', columns: cols.map((c) => ({ width: c.width })), stickyRowsCount: 1 }).toBlob(), name)

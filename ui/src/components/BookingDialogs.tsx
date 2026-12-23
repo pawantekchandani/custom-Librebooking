@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { FILE_TYPES, PAY_MODES, addPayments, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, uploadFile, type Booking, type BookingFile, type Hall, type PayMode, type Payment, type Slot } from '../api'
+import { FILE_TYPES, PAY_MODES, addPayments, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, sendWhatsApp, uploadFile, type Booking, type BookingFile, type Hall, type PayMode, type Payment, type Slot } from '../api'
 import { canApprove, canEdit, useSession } from '../auth'
 import { useData } from '../data'
 import { addDays, fmtLong, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
-import { BigAlert, Modal, StatusPill, holdState, multiLabel, useToast } from './ui'
+import { BigAlert, DateInput, Modal, StatusPill, holdState, multiLabel, useToast } from './ui'
 
 export const EVENT_TYPES = [
   'Wedding Reception', 'Engagement', 'Sangeet', 'Mehendi', 'Birthday Party', 'Anniversary',
@@ -224,7 +224,7 @@ function PaymentRows({ rows, setRows, by, amount, label = 'Advance received', pa
       {rows.map((r, i) => (
         <div className="pay-row" key={i}>
           <input className="input" value={r.amount} onChange={(e) => update(i, 'amount', e.target.value)} inputMode="numeric" placeholder="Amount (₹)" aria-label={`Advance ${i + 1} amount`} />
-          <input className="input" type="date" value={r.date} max={today()} onChange={(e) => update(i, 'date', e.target.value)} aria-label={`Advance ${i + 1} date`} />
+          <DateInput value={r.date} max={today()} onChange={(e) => update(i, 'date', e.target.value)} aria-label={`Advance ${i + 1} date`} />
           <select className="input" value={r.mode} onChange={(e) => update(i, 'mode', e.target.value)} aria-label={`Advance ${i + 1} mode`}>
             <option value="">{r.old ? 'Mode not recorded' : 'Mode…'}</option>
             {PAY_MODES.map((m) => <option key={m} value={m}>{m}</option>)}
@@ -234,6 +234,37 @@ function PaymentRows({ rows, setRows, by, amount, label = 'Advance received', pa
       ))}
       <button type="button" className="btn small" onClick={() => setRows([...rows, emptyRow(by)])}>+ Add another part</button>
     </div>
+  )
+}
+
+/** Sends the booking again, by hand, to the customer and all staff. */
+function WhatsAppSend({ bookingRef }: { bookingRef: string }) {
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState('')
+  const [err, setErr] = useState('')
+  const send = async () => {
+    if (!window.confirm('Send this booking on WhatsApp to the customer and all staff?')) return
+    setBusy(true)
+    setDone('')
+    setErr('')
+    try {
+      const results = await sendWhatsApp(bookingRef)
+      const names = (ok: boolean) => results.filter((r) => r.sent === ok).map((r) => r.name).join(', ')
+      if (names(true)) setDone(`Sent to: ${names(true)}.`)
+      if (names(false)) setErr(`Not sent to: ${names(false)}.`)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+    setBusy(false)
+  }
+  return (
+    <section className="detail-block">
+      <div className="pay-head"><h3>WhatsApp</h3>
+        <button type="button" className="btn small" onClick={send} disabled={busy}>{busy ? 'Sending…' : 'Send on WhatsApp'}</button>
+      </div>
+      {done && <p className="muted" role="status">{done}</p>}
+      {err && <p className="error-text" role="alert">{err}</p>}
+    </section>
   )
 }
 
@@ -281,9 +312,10 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
       const { referenceNumber } = await createBooking({
         hallId: hall.id, date, slot, customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10),
         guests, event: f.event, amount: amountOf(f.amount), dj: dj.on === 'yes', djAmount: addOnTotal(dj), deco: deco.on === 'yes', decoAmount: addOnTotal(deco), payments, holdUntil: f.holdUntil, notes: f.notes.trim(), privateNotes: f.privateNotes.trim(),
-      }, session)
+      }, session, files.length > 0)
       const failed = referenceNumber ? await uploadAll(referenceNumber, files) : files.map((x) => x.name)
       if (failed.length) window.alert(`The booking is saved, but these files did not upload: ${failed.join(', ')}. Open the booking and add them again.`)
+      if (referenceNumber && files.length) await sendWhatsApp(referenceNumber).catch(() => window.alert('The booking is saved, but the WhatsApp message was not sent. Open the booking and press "Send on WhatsApp".'))
       await refresh()
       if (others.length) { setSaved(payments.length ? 'confirmed' : 'tentative'); setBusy(false); return }
       toast(payments.length ? 'Booking confirmed. Advance recorded.' : 'Saved as tentative. Record the advance to confirm it.')
@@ -335,14 +367,14 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
           <div className="field"><label htmlFor="g">Guests (max {hall.capacity})</label><input id="g" className="input" value={f.guests} onChange={set('guests')} inputMode="numeric" placeholder="150" /></div>
           <div className="field"><label htmlFor="e">Event</label><select id="e" className="input" value={f.event} onChange={set('event')}>{EVENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div>
           <div className="field"><label htmlFor="am">Hall amount (₹)</label><input id="am" className="input" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" placeholder="250000" /></div>
-          <div className="field"><label htmlFor="h">Hold until (if no advance)</label><input id="h" className="input" type="date" value={f.holdUntil} min={today()} max={date} onChange={set('holdUntil')} /></div>
+          <div className="field"><label htmlFor="h">Hold until (if no advance)</label><DateInput id="h" value={f.holdUntil} min={today()} max={date} onChange={set('holdUntil')} /></div>
         </div>
         <AddOnFields name="DJ" id="new-dj" placeholder="15000" value={dj} onChange={(d) => { setDj(d); setErr(''); setAskDouble(false) }} />
         <AddOnFields name="Decoration" id="new-deco" placeholder="20000" value={deco} onChange={(d) => { setDeco(d); setErr(''); setAskDouble(false) }} />
         {amountOf(f.amount) > 0 && addOnTotal(dj) + addOnTotal(deco) > 0 && <p className="muted">Total amount: <b>{fmtMoney(amountOf(f.amount) + addOnTotal(dj) + addOnTotal(deco))}</b> (hall {fmtMoney(amountOf(f.amount))}{addOnTotal(dj) > 0 && ` + DJ ${fmtMoney(addOnTotal(dj))}`}{addOnTotal(deco) > 0 && ` + decoration ${fmtMoney(addOnTotal(deco))}`})</p>}
         <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount) + addOnTotal(dj) + addOnTotal(deco)} />
-        <NotesField id="n" label="Notes" hint="The customer will see this on WhatsApp." value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} placeholder="Menu, special requests" />
-        <NotesField id="pn" label="Internal/Private notes" hint="Only staff can see this. It is not sent to the customer." value={f.privateNotes} onChange={(v) => { setF({ ...f, privateNotes: v }); setErr('') }} />
+        <NotesField id="n" label="Customer Notes" hint="The customer will see this on WhatsApp." placeholder="Ye wala text customer ke pass whatsapp mei jayega." value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} />
+        <NotesField id="pn" label="Internal/Private notes" hint="Only staff can see this. It is not sent to the customer." placeholder="Is field mei jo content likhenge wo private rahega." value={f.privateNotes} onChange={(v) => { setF({ ...f, privateNotes: v }); setErr('') }} />
         <FilePicker files={files} setFiles={setFiles} onError={setErr} />
         <p className="muted">No advance: the booking is tentative. With an advance: it is confirmed.</p>
         {err && <p className="error-text" role="alert">{err}</p>}
@@ -437,7 +469,7 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
         {(b.dj || b.deco) && b.amount > 0 && (<><dt>Total amount</dt><dd>{fmtMoney(b.total)}</dd></>)}
         {b.status === 'confirmed' && b.total > 0 && (<><dt>Pending payment</dt><dd><b>{fmtMoney(b.pending)}</b></dd></>)}
         <dt>Created by</dt><dd>{b.createdBy}{b.createdAt && <span className="muted"> · {fmtStamp(b.createdAt)}</span>}</dd>
-        {b.notes && (<><dt>Notes</dt><dd>{b.notes}</dd></>)}
+        {b.notes && (<><dt>Customer Notes</dt><dd>{b.notes}</dd></>)}
         {b.privateNotes && (<><dt>Internal/Private notes</dt><dd>{b.privateNotes}</dd></>)}
       </dl>
 
@@ -460,6 +492,8 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
       </section>
 
       <BookingFiles bookingRef={b.ref} />
+
+      <WhatsAppSend bookingRef={b.ref} />
 
       <section className="detail-block">
         <h3>Edit history</h3>
@@ -546,20 +580,20 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
       <form id="edit-booking" onSubmit={submit} noValidate style={{ display: 'contents' }}>
         <div className="grid-2">
           <div className="field"><label htmlFor="eh">Hall</label><select id="eh" className="input" value={f.hallId} onChange={set('hallId')}>{hallList.map((h) => <option key={h.id} value={h.id}>{h.name} ({h.capacity})</option>)}</select></div>
-          <div className="field"><label htmlFor="ed">Event date</label><input id="ed" className="input" type="date" value={f.date} onChange={set('date')} /></div>
+          <div className="field"><label htmlFor="ed">Event date</label><DateInput id="ed" value={f.date} onChange={set('date')} /></div>
           <div className="field"><label htmlFor="es">Slot</label><select id="es" className="input" value={f.start} onChange={set('start')}>{slots.map((s) => <option key={s.start} value={s.start}>{s.label} · {fmtTime(s.start)} – {fmtTime(s.end)}</option>)}</select></div>
           <div className="field"><label htmlFor="ee">Event</label><select id="ee" className="input" value={f.event} onChange={set('event')}>{events.map((t) => <option key={t}>{t}</option>)}</select></div>
           <div className="field"><label htmlFor="ec">Customer name</label><input id="ec" className="input" value={f.customer} onChange={set('customer')} /></div>
           <div className="field"><label htmlFor="ep">Mobile number</label><input id="ep" className="input" value={f.phone} onChange={set('phone')} inputMode="tel" /></div>
           <div className="field"><label htmlFor="eg">Guests{hall ? ` (max ${hall.capacity})` : ''}</label><input id="eg" className="input" value={f.guests} onChange={set('guests')} inputMode="numeric" /></div>
           <div className="field"><label htmlFor="eam">Hall amount (₹)</label><input id="eam" className="input" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" /></div>
-          <div className="field"><label htmlFor="eo">Hold until (if no advance)</label><input id="eo" className="input" type="date" value={f.holdUntil} onChange={set('holdUntil')} /></div>
+          <div className="field"><label htmlFor="eo">Hold until (if no advance)</label><DateInput id="eo" value={f.holdUntil} onChange={set('holdUntil')} /></div>
         </div>
         <AddOnFields name="DJ" id="edit-dj" placeholder="15000" value={dj} onChange={(d) => { setDj(d); setErr('') }} />
         <AddOnFields name="Decoration" id="edit-deco" placeholder="20000" value={deco} onChange={(d) => { setDeco(d); setErr('') }} />
         <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount) + addOnTotal(dj) + addOnTotal(deco)} />
-        <NotesField id="en" label="Notes" hint="The customer will see this on WhatsApp." value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} />
-        <NotesField id="epn" label="Internal/Private notes" hint="Only staff can see this. It is not sent to the customer." value={f.privateNotes} onChange={(v) => { setF({ ...f, privateNotes: v }); setErr('') }} />
+        <NotesField id="en" label="Customer Notes" hint="The customer will see this on WhatsApp." placeholder="Ye wala text customer ke pass whatsapp mei jayega." value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} />
+        <NotesField id="epn" label="Internal/Private notes" hint="Only staff can see this. It is not sent to the customer." placeholder="Is field mei jo content likhenge wo private rahega." value={f.privateNotes} onChange={(v) => { setF({ ...f, privateNotes: v }); setErr('') }} />
         <div className="field"><label htmlFor="er">Reason for this edit (everyone can see it)</label><textarea id="er" className="input" value={f.reason} onChange={set('reason')} placeholder="Customer moved the event to the next day" /></div>
         {err && <p className="error-text" role="alert">{err}</p>}
       </form>
