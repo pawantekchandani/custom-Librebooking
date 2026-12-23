@@ -3,9 +3,9 @@
 /**
  * Baithak: WhatsApp messages to the customer, through Meta's WhatsApp Cloud API.
  *
- * - Each message goes to the customer and to the staff numbers that the admin saves in the app.
+ * - Each message goes to every customer number of the booking (up to 5) and to the staff numbers that the admin saves in the app.
  * - booking_details goes out on every new booking.
- * - booking_updated goes out when the hall, date, time, status or anything related to money changes.
+ * - booking_updated goes out every time an edit or a payment is saved.
  * Both carry a PDF with all booking details, the full Notes and the photos and PDF files of the booking.
  * A signed-in user can also send booking_details again from the booking screen.
  * "Private notes" are for staff only. They must never be added to the message or to the PDF.
@@ -16,6 +16,9 @@
  */
 class BaithakWhatsApp
 {
+    /** Customer numbers per booking, with the main one. */
+    private const MAX_PHONES = 5;
+
     private static ?array $queued = null;
 
     private static function Settings(): ?array
@@ -132,10 +135,11 @@ class BaithakWhatsApp
         $amount = (int)($f['Amount'] ?? 0);
         $dj = $addOn('DJ');
         $decoration = $addOn('Decoration');
+        $others = array_filter(array_map('trim', explode(',', $f['Other phones'] ?? '')));
         return [
             'ref' => $ref,
             'customer' => ($f['Customer'] ?? '') ?: $row['title'],
-            'phone' => $f['Phone'] ?? '',
+            'phones' => array_slice([$f['Phone'] ?? '', ...$others], 0, self::MAX_PHONES), // the main number is first
             'event' => $f['Event'] ?? '',
             'guests' => $f['Guests'] ?? '',
             'hall' => $row['hall'],
@@ -162,19 +166,10 @@ class BaithakWhatsApp
         self::$queued = [$ref, 'booking_details'];
     }
 
-    /** Call after a booking is updated, with Load() from before the update. */
-    public static function Updated(string $ref, ?array $before): void
+    /** Call after a booking is updated. */
+    public static function Updated(string $ref): void
     {
-        $after = self::Load($ref);
-        if ($before === null || $after === null) {
-            return;
-        }
-        foreach (['hall', 'date', 'time', 'status', 'amount', 'dj', 'decoration', 'payments'] as $key) {
-            if ($before[$key] !== $after[$key]) {
-                self::$queued = [$ref, 'booking_updated'];
-                return;
-            }
-        }
+        self::$queued = [$ref, 'booking_updated'];
     }
 
     /** Sends the queued message. Runs after the response has gone out, so saving a booking stays fast. */
@@ -235,9 +230,13 @@ class BaithakWhatsApp
         // Keyed by number, so a number gets only one copy. The customer is first.
         $receivers = [];
         $results = [];
-        foreach (array_merge([['name' => 'customer', 'phone' => $b['phone']]], self::Staff()) as $person) {
+        $customers = [];
+        foreach ($b['phones'] as $i => $number) {
+            $customers[] = ['name' => $i === 0 ? 'customer' : 'customer number ' . ($i + 1), 'phone' => $number];
+        }
+        foreach (array_merge($customers, self::Staff()) as $i => $person) {
             ['name' => $name, 'phone' => $number] = $person;
-            if ($number === '' && $name !== 'customer') {
+            if ($number === '' && $i >= count($customers)) {
                 continue; // Staff with Slack only.
             }
             $phone = substr(preg_replace('/\D/', '', (string)$number), -10);
@@ -374,7 +373,7 @@ class BaithakWhatsApp
         $rs = static fn(int $n): string => '₹' . self::Money($n);
         $row = static fn(string $k, string $v): string => "<tr><td class=\"k\">$k</td><td>$v</td></tr>";
 
-        $details = $row('Status', '<b>' . $b['status'] . '</b>') . $row('Customer', $h($b['customer'])) . $row('Mobile', $h($b['phone']))
+        $details = $row('Status', '<b>' . $b['status'] . '</b>') . $row('Customer', $h($b['customer'])) . $row('Mobile', $h(implode(', ', $b['phones'])))
             . $row('Event', $h($b['event'])) . $row('Hall', $h($b['hall'])) . $row('Date', $b['date']) . $row('Time', $b['time'])
             . $row('Guests', $h($b['guests']));
         $money = '';

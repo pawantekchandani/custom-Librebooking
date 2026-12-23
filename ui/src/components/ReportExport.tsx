@@ -28,7 +28,7 @@ const COLUMNS: Column[] = [
   { id: 'time', label: 'Time', type: 'text', get: (b) => `${fmtTime(b.start)} – ${fmtTime(b.end)}`, on: false, width: 16 },
   { id: 'hall', label: 'Hall', type: 'text', get: (b) => b.hallName, on: true, width: 16 },
   { id: 'customer', label: 'Customer', type: 'text', get: (b) => b.customer, on: true, width: 24 },
-  { id: 'phone', label: 'Mobile', type: 'text', get: (b) => b.phone, on: false, width: 13 },
+  { id: 'phone', label: 'Mobile', type: 'text', get: (b) => [b.phone, ...b.otherPhones].filter(Boolean).join(', '), on: false, width: 24 },
   { id: 'event', label: 'Event type', type: 'text', get: (b) => b.event, on: true, width: 16 },
   { id: 'guests', label: 'Guests', type: 'number', get: (b) => b.guests, on: true, width: 9 },
   { id: 'status', label: 'Status', type: 'text', get: (b) => (b.status === 'confirmed' ? 'Confirmed' : 'Tentative'), on: true, width: 11 },

@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { FILE_TYPES, PAY_MODES, addPayments, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, sendWhatsApp, uploadFile, type Booking, type BookingFile, type Hall, type PayMode, type Payment, type Slot } from '../api'
+import { Fragment, createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { FILE_TYPES, MAX_PHONES, PAY_MODES, addPayments, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, sendWhatsApp, uploadFile, type Booking, type BookingFile, type Hall, type PayMode, type Payment, type Slot } from '../api'
 import { canApprove, canEdit, useSession } from '../auth'
 import { useData } from '../data'
 import { addDays, fmtLong, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
@@ -107,6 +107,36 @@ function AddOnFields({ name, value, onChange, id, placeholder }: { name: string;
       {value.on === 'yes' && (
         <div className="field"><label htmlFor={`${id}-am`}>{name} amount (₹)</label><input id={`${id}-am`} className="input" value={value.amount} onChange={(e) => onChange({ ...value, amount: e.target.value.replace(/\D/g, '') })} inputMode="numeric" placeholder={placeholder} /></div>
       )}
+    </div>
+  )
+}
+
+/** Turns typed mobile numbers into 10-digit ones, main number first. Empty extra boxes are skipped. Returns an error text when one is wrong. */
+function toPhones(typed: string[]): string[] | string {
+  const out: string[] = []
+  for (const [i, t] of typed.entries()) {
+    if (i > 0 && !t.trim()) continue
+    const phone = t.replace(/\D/g, '').slice(-10)
+    if (!/^[6-9]\d{9}$/.test(phone)) return i === 0 ? 'Enter a 10-digit mobile number.' : `Mobile number ${i + 1}: enter a 10-digit number.`
+    if (out.includes(phone)) return `The number ${phone} is entered twice.`
+    out.push(phone)
+  }
+  return out
+}
+
+/** The customer's mobile numbers. All of them get the WhatsApp messages. */
+function PhoneFields({ id, phones, setPhones }: { id: string; phones: string[]; setPhones: (p: string[]) => void }) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>Mobile number</label>
+      {phones.map((p, i) => (
+        <div className="phone-row" key={i}>
+          <input id={i === 0 ? id : undefined} className="input" value={p} onChange={(e) => setPhones(phones.map((x, j) => (j === i ? e.target.value : x)))} placeholder="98765 43210" inputMode="tel" aria-label={i === 0 ? undefined : `Mobile number ${i + 1}`} />
+          {i > 0 && <button type="button" className="btn ghost icon-btn" onClick={() => setPhones(phones.filter((_, j) => j !== i))} aria-label={`Remove mobile number ${i + 1}`}>×</button>}
+        </div>
+      ))}
+      {phones.length < MAX_PHONES && <button type="button" className="btn small" style={{ alignSelf: 'flex-start' }} onClick={() => setPhones([...phones, ''])}>+ Add number</button>}
+      <span className="muted" style={{ fontSize: 13 }}>WhatsApp messages go to every number here (up to {MAX_PHONES}).</span>
     </div>
   )
 }
@@ -243,7 +273,7 @@ function WhatsAppSend({ bookingRef }: { bookingRef: string }) {
   const [done, setDone] = useState('')
   const [err, setErr] = useState('')
   const send = async () => {
-    if (!window.confirm('Send this booking on WhatsApp to the customer and all staff?')) return
+    if (!window.confirm('Send this booking on WhatsApp to all customer numbers and all staff?')) return
     setBusy(true)
     setDone('')
     setErr('')
@@ -278,8 +308,9 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
   const [others] = useState(() => findAll(hall.id, date, slot))
   const defaultHold = [addDays(today(), HOLD_DAYS), date].sort()[0]
   const [f, setF] = useState({
-    customer: '', phone: '', guests: initialGuests ? String(initialGuests) : '', event: EVENT_TYPES[0], amount: '', holdUntil: defaultHold, notes: '', privateNotes: '',
+    customer: '', guests: initialGuests ? String(initialGuests) : '', event: EVENT_TYPES[0], amount: '', holdUntil: defaultHold, notes: '', privateNotes: '',
   })
+  const [phones, setPhones] = useState([''])
   const [rows, setRows] = useState<PayRow[]>([emptyRow(session.name)])
   const [dj, setDj] = useState<AddOn>({ on: '', amount: '' })
   const [deco, setDeco] = useState<AddOn>({ on: '', amount: '' })
@@ -297,7 +328,8 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     e.preventDefault()
     const guests = Number(f.guests)
     if (!f.customer.trim()) return setErr('Enter the customer name.')
-    if (!/^[6-9]\d{9}$/.test(f.phone.replace(/\D/g, '').slice(-10))) return setErr('Enter a 10-digit mobile number.')
+    const numbers = toPhones(phones)
+    if (typeof numbers === 'string') return setErr(numbers)
     if (!guests || guests < 1) return setErr('Enter the number of guests.')
     if (guests > hall.capacity) return setErr(`${hall.name} holds up to ${hall.capacity} guests.`)
     const payments = toPayments(rows)
@@ -310,7 +342,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     setBusy(true)
     try {
       const { referenceNumber } = await createBooking({
-        hallId: hall.id, date, slot, customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10),
+        hallId: hall.id, date, slot, customer: f.customer.trim(), phone: numbers[0], otherPhones: numbers.slice(1),
         guests, event: f.event, amount: amountOf(f.amount), dj: dj.on === 'yes', djAmount: addOnTotal(dj), deco: deco.on === 'yes', decoAmount: addOnTotal(deco), payments, holdUntil: f.holdUntil, notes: f.notes.trim(), privateNotes: f.privateNotes.trim(),
       }, session, files.length > 0)
       const failed = referenceNumber ? await uploadAll(referenceNumber, files) : files.map((x) => x.name)
@@ -363,7 +395,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
         )}
         <div className="grid-2">
           <div className="field"><label htmlFor="c">Customer name</label><input id="c" className="input" value={f.customer} onChange={set('customer')} placeholder="Rahul Sharma" autoFocus /></div>
-          <div className="field"><label htmlFor="p">Mobile number</label><input id="p" className="input" value={f.phone} onChange={set('phone')} placeholder="98765 43210" inputMode="tel" /></div>
+          <PhoneFields id="p" phones={phones} setPhones={(p) => { setPhones(p); setErr(''); setAskDouble(false) }} />
           <div className="field"><label htmlFor="g">Guests (max {hall.capacity})</label><input id="g" className="input" value={f.guests} onChange={set('guests')} inputMode="numeric" placeholder="150" /></div>
           <div className="field"><label htmlFor="e">Event</label><select id="e" className="input" value={f.event} onChange={set('event')}>{EVENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div>
           <div className="field"><label htmlFor="am">Hall amount (₹)</label><input id="am" className="input" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" placeholder="250000" /></div>
@@ -460,7 +492,7 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
       </div>
       <dl className="kv">
         <dt>Customer</dt><dd>{b.customer}</dd>
-        <dt>Mobile</dt><dd>{b.phone ? <a href={`tel:${b.phone}`}>{b.phone}</a> : '—'}</dd>
+        <dt>Mobile</dt><dd>{b.phone ? [b.phone, ...b.otherPhones].map((p, i) => <Fragment key={p}>{i > 0 && ', '}<a href={`tel:${p}`}>{p}</a></Fragment>) : '—'}</dd>
         <dt>Event</dt><dd>{b.event || '—'}</dd>
         <dt>Guests</dt><dd>{b.guests || '—'}</dd>
         <dt>Hall amount</dt><dd>{b.amount ? fmtMoney(b.amount) : 'Not entered'}</dd>
@@ -517,9 +549,10 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
   const { activeHalls, halls, slots, refresh } = useData()
   const toast = useToast()
   const [f, setF] = useState({
-    hallId: b.hallId, date: b.date, start: b.start, customer: b.customer, phone: b.phone, guests: String(b.guests || ''), amount: b.amount ? String(b.amount) : '',
+    hallId: b.hallId, date: b.date, start: b.start, customer: b.customer, guests: String(b.guests || ''), amount: b.amount ? String(b.amount) : '',
     event: b.event, holdUntil: b.holdUntil, notes: b.notes, privateNotes: b.privateNotes, reason: '',
   })
+  const [phones, setPhones] = useState([b.phone, ...b.otherPhones])
   const [rows, setRows] = useState<PayRow[]>(b.payments.length ? rowsOf(b.payments) : [emptyRow(session.name)])
   const [dj, setDj] = useState<AddOn>(addOnOf(b.dj, b.djAmount))
   const [deco, setDeco] = useState<AddOn>(addOnOf(b.deco, b.decoAmount))
@@ -537,7 +570,8 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
     if (!hall || !slot) return setErr('Pick a hall and a slot.')
     if (!f.date) return setErr('Pick the event date.')
     if (!f.customer.trim()) return setErr('Enter the customer name.')
-    if (!/^[6-9]\d{9}$/.test(f.phone.replace(/\D/g, '').slice(-10))) return setErr('Enter a 10-digit mobile number.')
+    const numbers = toPhones(phones)
+    if (typeof numbers === 'string') return setErr(numbers)
     if (!guests || guests < 1) return setErr('Enter the number of guests.')
     if (guests > hall.capacity) return setErr(`${hall.name} holds up to ${hall.capacity} guests.`)
     const payments = toPayments(rows)
@@ -552,7 +586,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
       await editBooking(
         b,
         { hallId: hall.id, date: f.date, start: slot.start, end: slot.end },
-        { ...detailsOf(b), customer: f.customer.trim(), phone: f.phone.replace(/\D/g, '').slice(-10), guests, event: f.event, amount: amountOf(f.amount), dj: dj.on === 'yes', djAmount: addOnTotal(dj), deco: deco.on === 'yes', decoAmount: addOnTotal(deco), payments, holdUntil: f.holdUntil, notes: f.notes.trim(), privateNotes: f.privateNotes.trim() },
+        { ...detailsOf(b), customer: f.customer.trim(), phone: numbers[0], otherPhones: numbers.slice(1), guests, event: f.event, amount: amountOf(f.amount), dj: dj.on === 'yes', djAmount: addOnTotal(dj), deco: deco.on === 'yes', decoAmount: addOnTotal(deco), payments, holdUntil: f.holdUntil, notes: f.notes.trim(), privateNotes: f.privateNotes.trim() },
         session.name,
         f.reason.trim(),
       )
@@ -584,7 +618,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
           <div className="field"><label htmlFor="es">Slot</label><select id="es" className="input" value={f.start} onChange={set('start')}>{slots.map((s) => <option key={s.start} value={s.start}>{s.label} · {fmtTime(s.start)} – {fmtTime(s.end)}</option>)}</select></div>
           <div className="field"><label htmlFor="ee">Event</label><select id="ee" className="input" value={f.event} onChange={set('event')}>{events.map((t) => <option key={t}>{t}</option>)}</select></div>
           <div className="field"><label htmlFor="ec">Customer name</label><input id="ec" className="input" value={f.customer} onChange={set('customer')} /></div>
-          <div className="field"><label htmlFor="ep">Mobile number</label><input id="ep" className="input" value={f.phone} onChange={set('phone')} inputMode="tel" /></div>
+          <PhoneFields id="ep" phones={phones} setPhones={(p) => { setPhones(p); setErr('') }} />
           <div className="field"><label htmlFor="eg">Guests{hall ? ` (max ${hall.capacity})` : ''}</label><input id="eg" className="input" value={f.guests} onChange={set('guests')} inputMode="numeric" /></div>
           <div className="field"><label htmlFor="eam">Hall amount (₹)</label><input id="eam" className="input" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" /></div>
           <div className="field"><label htmlFor="eo">Hold until (if no advance)</label><DateInput id="eo" value={f.holdUntil} onChange={set('holdUntil')} /></div>

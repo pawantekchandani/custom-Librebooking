@@ -4,6 +4,13 @@ AddHandler application/x-httpd-alt-php85___lsphp .php .php8 .phtml
 DirectoryIndex index.html index.php
 Options -Indexes
 
+# The browser checks for a new page on every visit, so a refresh always shows the latest version of the app.
+<IfModule mod_headers.c>
+<Files "index.html">
+Header set Cache-Control "no-cache"
+</Files>
+</IfModule>
+
 RewriteEngine On
 # Pass the Authorization header to PHP, for API tokens sent as "Authorization: Bearer bk_..."
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

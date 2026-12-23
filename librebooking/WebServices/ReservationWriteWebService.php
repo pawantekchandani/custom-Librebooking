@@ -94,7 +94,6 @@ class ReservationWriteWebService
             return;
         }
 
-        $before = BaithakWhatsApp::Load((string)$referenceNumber);
         $result = $this->controller->Update($request, $this->server->GetSession(), $referenceNumber, $updateScope);
 
         if ($result->WasSuccessful()) {
@@ -107,7 +106,7 @@ class ReservationWriteWebService
                 new ReservationUpdatedResponse($this->server, $result->CreatedReferenceNumber(), $result->RequiresApproval()),
                 RestResponse::OK_CODE
             );
-            BaithakWhatsApp::Updated((string)$referenceNumber, $before);
+            BaithakWhatsApp::Updated((string)$referenceNumber);
         } else {
             Log::Debug('ReservationWriteWebService.Update() - Reservation Failed.');
 

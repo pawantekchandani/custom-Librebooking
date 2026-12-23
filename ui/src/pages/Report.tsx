@@ -73,7 +73,7 @@ const SEARCH_FROM = '2020-01-01'
 /** All the text of a booking that search looks at. */
 function searchText(b: Booking): string {
   return [
-    b.customer, b.phone, b.title, b.event, b.notes, b.hallName, b.createdBy, b.ref,
+    b.customer, b.phone, ...b.otherPhones, b.title, b.event, b.notes, b.hallName, b.createdBy, b.ref,
     ...b.payments.map((p) => p.by), ...b.edits.flatMap((e) => [e.by, e.reason]),
   ].join(' ').toLowerCase()
 }
@@ -86,7 +86,7 @@ function matches(b: Booking, query: string): boolean {
   const q = query.trim().toLowerCase()
   if (!q) return true
   const digits = q.replace(/[\s+-]/g, '')
-  if (/^\d{3,}$/.test(digits) && b.phone.replace(/\D/g, '').includes(digits)) return true
+  if (/^\d{3,}$/.test(digits) && [b.phone, ...b.otherPhones].some((p) => p.replace(/\D/g, '').includes(digits))) return true
   const text = searchText(b)
   return q.split(/\s+/).every((w) => text.includes(w))
 }

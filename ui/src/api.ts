@@ -7,6 +7,8 @@ export const TZ_OFFSET = '+0530'
 export const SCHEDULE_ID = 1
 /** How many bookings (all but one tentative) one hall slot can hold. */
 export const SLOT_LIMIT = 20
+/** Customer mobile numbers per booking, with the main one. The server sends WhatsApp to at most this many. */
+export const MAX_PHONES = 5
 /** Order in which halls are shown on every page. The API does not return LibreBooking's own sort order. Other halls follow, by name. */
 export const HALL_ORDER = ['Baithak', 'Silver', 'Diamond', 'Cuba', 'Outdoor']
 const hallRank = (name: string) => (HALL_ORDER.includes(name) ? HALL_ORDER.indexOf(name) : HALL_ORDER.length)
@@ -252,7 +254,8 @@ export interface Booking {
   title: string
   status: Status
   customer: string
-  phone: string
+  phone: string // the main number
+  otherPhones: string[] // more customer numbers that also get the WhatsApp messages
   guests: number
   event: string
   amount: number // hall amount agreed or quoted with the customer, 0 when not entered
@@ -291,7 +294,8 @@ interface RawReservation {
 /** The editable part of a booking, as written to the reservation description. */
 export interface BookingDetails {
   customer: string
-  phone: string
+  phone: string // the main number
+  otherPhones: string[] // more customer numbers that also get the WhatsApp messages
   guests: number
   event: string
   amount: number
@@ -340,6 +344,7 @@ export function buildDescription(d: BookingDetails): string {
     `Guests: ${d.guests}`,
     `Event: ${oneLine(d.event)}`,
   ]
+  if (d.otherPhones.length) lines.push(`Other phones: ${d.otherPhones.join(', ')}`)
   if (d.amount > 0) lines.push(`Amount: ${d.amount}`)
   lines.push(d.dj ? `DJ: Yes | ${d.djAmount}` : 'DJ: No')
   lines.push(d.deco ? `Decoration: Yes | ${d.decoAmount}` : 'Decoration: No')
@@ -395,6 +400,7 @@ function toBooking(r: RawReservation): Booking {
     status: advance > 0 ? 'confirmed' : 'tentative',
     customer: d['Customer'] ?? r.title,
     phone: d['Phone'] ?? '',
+    otherPhones: (d['Other phones'] ?? '').split(',').map((x) => x.trim()).filter(Boolean),
     guests: Number(d['Guests'] ?? 0),
     event: d['Event'] ?? '',
     amount,
@@ -432,7 +438,8 @@ export interface NewBooking {
   date: string
   slot: Slot
   customer: string
-  phone: string
+  phone: string // the main number
+  otherPhones: string[] // more customer numbers that also get the WhatsApp messages
   guests: number
   event: string
   amount: number
@@ -594,7 +601,7 @@ export async function saveBooking(b: Booking, place: Placement, details: Booking
 
 const placementOf = (b: Booking): Placement => ({ hallId: b.hallId, date: b.date, start: b.start, end: b.end })
 export const detailsOf = (b: Booking): BookingDetails => ({
-  customer: b.customer, phone: b.phone, guests: b.guests, event: b.event, amount: b.amount, dj: b.dj, djAmount: b.djAmount, deco: b.deco, decoAmount: b.decoAmount, payments: b.payments,
+  customer: b.customer, phone: b.phone, otherPhones: b.otherPhones, guests: b.guests, event: b.event, amount: b.amount, dj: b.dj, djAmount: b.djAmount, deco: b.deco, decoAmount: b.decoAmount, payments: b.payments,
   holdUntil: b.holdUntil, notes: b.notes, privateNotes: b.privateNotes, createdBy: b.createdBy, createdAt: b.createdAt, edits: b.edits,
 })
 

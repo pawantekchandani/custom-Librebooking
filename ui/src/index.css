@@ -90,6 +90,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sidebar .me span { color: var(--gold-500); font-size: 14px; text-transform: capitalize; }
 .sidebar .me button { all: unset; cursor: pointer; color: #b9a69b; font-size: 15px; margin-top: 6px; }
 .sidebar .me button:hover { color: #fff; }
+/* On a short screen only the links scroll, so Log out is always visible. */
+@media (min-width: 961px) {
+  .sidebar { height: 100dvh; }
+  .menu-panel, .nav { min-height: 0; }
+  .nav { overflow-y: auto; }
+  .nav > * { flex-shrink: 0; }
+  .sidebar .me { flex-shrink: 0; }
+}
 
 .main { padding: 32px 40px 60px; max-width: 1280px; width: 100%; min-width: 0; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
@@ -210,6 +218,7 @@ textarea.input:focus::placeholder { color: transparent; }
 .pager-date { width: 190px; }
 
 /* ---------- Payments and history ---------- */
+.phone-row { display: flex; gap: 8px; }
 .pay-rows { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .pay-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; }
 .pay-head label { font-size: 15px; color: var(--text-2); font-weight: 500; }
@@ -314,7 +323,7 @@ pre.code.secret { font-size: 15px; background: var(--gold-100); }
   .menu-btn { display: inline-flex; align-items: center; gap: 8px; height: 44px; min-width: 48px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.25); background: transparent; color: #fff; font-size: 22px; cursor: pointer; }
   .menu-btn .count { background: var(--tent-bg); color: var(--tent-fg); font-size: 14px; padding: 1px 8px; border-radius: 99px; font-weight: 500; }
   .menu-panel { display: none; }
-  .sidebar.open .menu-panel { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; padding: 4px 12px 16px; max-height: calc(100vh - 64px); overflow-y: auto; border-top: 1px solid rgba(255,255,255,0.12); }
+  .sidebar.open .menu-panel { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; padding: 4px 12px 16px; max-height: calc(100dvh - 64px); overflow-y: auto; border-top: 1px solid rgba(255,255,255,0.12); }
   .sidebar.open .nav { flex-direction: column; flex-wrap: nowrap; overflow: visible; margin: 0; padding: 0; }
   .sidebar.open .nav .section { display: block; margin: 12px 4px 4px; }
   .sidebar.open .nav a { padding: 12px; font-size: 17px; }
