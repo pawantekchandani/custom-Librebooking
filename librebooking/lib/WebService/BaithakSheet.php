@@ -151,7 +151,9 @@ class BaithakSheet
             self::Call('POST', "$api/values:batchUpdate", $token, ['valueInputOption' => 'RAW', 'data' => $updates]);
         }
         if ($new) {
-            self::Call('POST', "$api/values/" . self::TAB . '!A1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', $token, ['values' => $new]);
+            usort($new, static fn(array $x, array $y): int => $x[2] <=> $y[2]); // by event date
+            // OVERWRITE fills the empty rows below the last booking, which already have the date formats. INSERT_ROWS would copy the format of the heading row.
+            self::Call('POST', "$api/values/" . self::TAB . '!A1:append?valueInputOption=RAW&insertDataOption=OVERWRITE', $token, ['values' => $new]);
         }
     }
 
