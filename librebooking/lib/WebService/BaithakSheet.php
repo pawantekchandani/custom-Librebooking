@@ -152,8 +152,10 @@ class BaithakSheet
         }
         if ($new) {
             usort($new, static fn(array $x, array $y): int => $x[2] <=> $y[2]); // by event date
-            // OVERWRITE fills the empty rows below the last booking, which already have the date formats. INSERT_ROWS would copy the format of the heading row.
             self::Call('POST', "$api/values/" . self::TAB . '!A1:append?valueInputOption=RAW&insertDataOption=OVERWRITE', $token, ['values' => $new]);
+            // The empty rows can lose their date format, and then dates show as numbers. So set it after every new row.
+            $tabs = array_column(self::Call('GET', "$api?fields=sheets.properties", $token)['sheets'], 'properties');
+            self::Call('POST', "$api:batchUpdate", $token, ['requests' => self::DateFormats(array_column($tabs, 'sheetId', 'title')[self::TAB])]);
         }
     }
 
@@ -233,6 +235,24 @@ class BaithakSheet
         return $i < 26 ? chr(65 + $i) : self::Column(intdiv($i, 26) - 1) . chr(65 + $i % 26);
     }
 
+    /** @return array[] the requests that show the date columns as MM/DD/YY, for every row below the heading */
+    private static function DateFormats(int $id): array
+    {
+        $requests = [];
+        $format = static fn(int $col, string $type, string $pattern): array => ['repeatCell' => [
+            'range' => ['sheetId' => $id, 'startRowIndex' => 1, 'startColumnIndex' => $col, 'endColumnIndex' => $col + 1],
+            'cell' => ['userEnteredFormat' => ['numberFormat' => ['type' => $type, 'pattern' => $pattern]]],
+            'fields' => 'userEnteredFormat.numberFormat',
+        ]];
+        foreach (self::DATES as $c) {
+            $requests[] = $format($c, 'DATE', 'mm/dd/yy');
+        }
+        foreach (self::STAMPS as $c) {
+            $requests[] = $format($c, 'DATE_TIME', 'mm/dd/yy, h:mm am/pm');
+        }
+        return $requests;
+    }
+
     /** The tab, its heading row and the formats. Rows that are already there stay. */
     private static function Prepare(string $api, string $token): void
     {
@@ -248,17 +268,7 @@ class BaithakSheet
         }
         $grid = ['sheetId' => $id, 'gridProperties' => ['frozenRowCount' => 1]];
         $requests[] = ['updateSheetProperties' => ['properties' => $grid, 'fields' => 'gridProperties.frozenRowCount']];
-        $format = static fn(int $col, string $type, string $pattern): array => ['repeatCell' => [
-            'range' => ['sheetId' => $id, 'startRowIndex' => 1, 'startColumnIndex' => $col, 'endColumnIndex' => $col + 1],
-            'cell' => ['userEnteredFormat' => ['numberFormat' => ['type' => $type, 'pattern' => $pattern]]],
-            'fields' => 'userEnteredFormat.numberFormat',
-        ]];
-        foreach (self::DATES as $c) {
-            $requests[] = $format($c, 'DATE', 'mm/dd/yy');
-        }
-        foreach (self::STAMPS as $c) {
-            $requests[] = $format($c, 'DATE_TIME', 'mm/dd/yy, h:mm am/pm');
-        }
+        array_push($requests, ...self::DateFormats($id));
         $requests[] = ['repeatCell' => [
             'range' => ['sheetId' => $id, 'startRowIndex' => 0, 'endRowIndex' => 1],
             'cell' => ['userEnteredFormat' => ['textFormat' => ['bold' => true]]], 'fields' => 'userEnteredFormat.textFormat.bold',
