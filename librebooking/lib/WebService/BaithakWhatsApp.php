@@ -7,6 +7,8 @@
  * - booking_details goes out on every new booking.
  * - booking_updated goes out every time an edit or a payment is saved.
  * Both carry a PDF with all booking details, the full Notes and the photos and PDF files of the booking.
+ * A new booking with files waits until the app has uploaded them. If the app stops before that,
+ * Jobs/baithak_send_pending.php (a cron job) sends it.
  * A signed-in user can also send booking_details again from the booking screen.
  * "Private notes" are for staff only. They must never be added to the message or to the PDF.
  *
@@ -18,6 +20,9 @@ class BaithakWhatsApp
 {
     /** Customer numbers per booking, with the main one. */
     private const MAX_PHONES = 5;
+
+    /** Seconds without a file upload after which the server sends a waiting booking by itself. */
+    private const PENDING_WAIT = 300;
 
     private static ?array $queued = null;
 
@@ -161,9 +166,52 @@ class BaithakWhatsApp
     {
         // The app sends this header when files are still to be uploaded. It asks for the send after the upload.
         if (($_SERVER['HTTP_X_BAITHAK_SEND_LATER'] ?? '') === '1') {
+            // The mark lets the server send it if the app stops before it asks.
+            if (is_dir(self::PendingDir()) || mkdir(self::PendingDir(), 0750, true)) {
+                touch(self::PendingDir() . $ref);
+            }
             return;
         }
         self::$queued = [$ref, 'booking_details'];
+    }
+
+    private static function PendingDir(): string
+    {
+        return ROOT_DIR . 'baithak-files/pending/';
+    }
+
+    /** Call after a file is uploaded. A booking that still waits for its files gets more time. */
+    public static function FileAdded(string $ref): void
+    {
+        $mark = self::PendingDir() . basename($ref);
+        if (is_file($mark)) {
+            touch($mark);
+        }
+    }
+
+    /** Removes the mark of a waiting booking. Only one caller gets true, so it is not sent twice. */
+    private static function Claim(string $ref): bool
+    {
+        return @unlink(self::PendingDir() . basename($ref));
+    }
+
+    /** Sends the new bookings whose app stopped before the send. Returns how many. Runs from cron. */
+    public static function SendPending(): int
+    {
+        $settings = self::Settings();
+        $count = 0;
+        foreach ($settings === null ? [] : (glob(self::PendingDir() . '*') ?: []) as $mark) {
+            $ref = basename($mark);
+            if ((int)@filemtime($mark) > time() - self::PENDING_WAIT || !self::Claim($ref)) {
+                continue;
+            }
+            if (self::Load($ref) === null) {
+                continue; // Cancelled in the meantime.
+            }
+            self::Deliver($settings, $ref, 'booking_details');
+            $count++;
+        }
+        return $count;
     }
 
     /** Call after a booking is updated. */
@@ -218,7 +266,9 @@ class BaithakWhatsApp
         if ($settings === null) {
             throw new RuntimeException('WhatsApp is not set up on the server.');
         }
+        ignore_user_abort(true);
         set_time_limit(180);
+        self::Claim($ref);
         return self::Deliver($settings, $ref, 'booking_details');
     }
 

@@ -118,6 +118,7 @@ class BaithakFiles
             $c->AddParameter(new Parameter($k, $v));
         }
         ServiceLocator::GetDatabase()->Execute($c);
+        BaithakWhatsApp::FileAdded($ref);
         return null;
     }
 
