@@ -2,7 +2,7 @@
 
 /**
  * Baithak: sends the WhatsApp and Slack messages of new bookings whose file upload did not finish,
- * and writes the Google Sheet rows that did not go through.
+ * copies new booking files to Google Drive, and writes the Google Sheet rows that did not go through.
  * Cron, every 5 minutes. Only alt-php 8.5 has the needed extensions on this host:
  * /opt/alt/php85/usr/bin/php -d memory_limit=512M -f /home/d5tufj19l3xq/booking.baithakrestaurant.in/Jobs/baithak_send_pending.php
  */
@@ -17,6 +17,7 @@ JobCop::EnsureCommandLine();
 $failed = false;
 $tasks = [
     'booking messages' => fn() => BaithakWhatsApp::SendPending(),
+    'bookings with files for Google Drive' => fn() => BaithakDrive::Sync(), // before the sheet, which shows the folder link
     'Google Sheet rows' => fn() => BaithakSheet::Sync(),
 ];
 foreach ($tasks as $name => $run) {

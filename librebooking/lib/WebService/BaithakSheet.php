@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Baithak: a one-way copy of every booking to a Google Sheet, for reading only. Files are not copied.
+ * Baithak: a one-way copy of every booking to a Google Sheet, for reading only. BaithakDrive copies the files.
  *
  * - One row per booking. Column A is the booking ID (reservation_instances.reference_number, which never changes).
  *   The row is looked up by this ID on every write, so sorting the sheet or adding rows does not mix up bookings.
@@ -18,7 +18,7 @@ class BaithakSheet
     private const HEAD = [
         'Booking ID', 'Status', 'Event date', 'Time', 'Hall', 'Customer', 'Mobile', 'Other mobiles', 'Event type', 'Guests',
         'Hall amount', 'DJ amount', 'Decoration amount', 'Total amount', 'Advance', 'Pending', 'Payment details', 'Hold until',
-        'Customer Notes', 'Internal/Private notes', 'Created by', 'Created on', 'Last edit by', 'Last edit on', 'Last edit reason', 'Edits',
+        'Customer Notes', 'Internal/Private notes', 'Created by', 'Created on', 'Last edit by', 'Last edit on', 'Last edit reason', 'Edits', 'Files',
     ];
     /** Columns (from 0) that hold a date, and a date with a time. */
     private const DATES = [2, 17];
@@ -26,7 +26,7 @@ class BaithakSheet
 
     private static bool $marked = false;
 
-    private static function Settings(): ?array
+    public static function Settings(): ?array
     {
         $file = ROOT_DIR . 'config/baithak_sheet.php';
         return is_file($file) ? require $file : null;
@@ -207,10 +207,15 @@ class BaithakSheet
             implode("\n", $payments), self::Serial($f['Hold until'] ?? ''),
             str_replace(' / ', "\n", $f['Notes'] ?? ''), str_replace(' / ', "\n", $f['Private notes'] ?? ''),
             $createdBy ?: trim($r['fname'] . ' ' . $r['lname']), self::Serial($createdOn),
-            $editBy, self::Serial($editOn), $reason, count($editLines),
+            $editBy, self::Serial($editOn), $reason, count($editLines), BaithakDrive::Link($ref),
         ];
         // Google refuses a cell above 50,000 characters.
         return array_map(static fn($v) => is_string($v) ? mb_substr($v, 0, 49000) : $v, $row);
+    }
+
+    public static function Customer(string $ref): string
+    {
+        return (string)(self::Row($ref)[5] ?? '');
     }
 
     private static function Day(string $date): string
@@ -266,8 +271,9 @@ class BaithakSheet
             $id = $tabs[0]['sheetId'];
             $requests[] = ['updateSheetProperties' => ['properties' => ['sheetId' => $id, 'title' => self::TAB], 'fields' => 'title']];
         }
-        $grid = ['sheetId' => $id, 'gridProperties' => ['frozenRowCount' => 1]];
-        $requests[] = ['updateSheetProperties' => ['properties' => $grid, 'fields' => 'gridProperties.frozenRowCount']];
+        $columns = max(count(self::HEAD), ...array_map(static fn(array $t): int => $t['sheetId'] === $id ? $t['gridProperties']['columnCount'] : 0, $tabs));
+        $grid = ['sheetId' => $id, 'gridProperties' => ['frozenRowCount' => 1, 'columnCount' => $columns]];
+        $requests[] = ['updateSheetProperties' => ['properties' => $grid, 'fields' => 'gridProperties(frozenRowCount,columnCount)']];
         array_push($requests, ...self::DateFormats($id));
         $requests[] = ['repeatCell' => [
             'range' => ['sheetId' => $id, 'startRowIndex' => 0, 'endRowIndex' => 1],
@@ -301,12 +307,12 @@ class BaithakSheet
         return self::Http($method, $url, ["Authorization: Bearer $token", 'Content-Type: application/json'], $json);
     }
 
-    private static function Http(string $method, string $url, array $headers, ?string $body): array
+    public static function Http(string $method, string $url, array $headers, ?string $body, int $timeout = 30): array
     {
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers,
-            CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 30,
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => $timeout,
         ]);
         if ($body !== null) {
             curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
@@ -318,7 +324,7 @@ class BaithakSheet
         $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $data = json_decode($raw, true);
         if ($code >= 300 || !is_array($data)) {
-            throw new RuntimeException("Google: HTTP $code " . (is_array($data['error'] ?? null) ? $data['error']['message'] ?? '' : $data['error_description'] ?? ''));
+            throw new RuntimeException("Google: HTTP $code " . (is_array($data['error'] ?? null) ? $data['error']['message'] ?? '' : $data['error_description'] ?? ''), $code);
         }
         return $data;
     }

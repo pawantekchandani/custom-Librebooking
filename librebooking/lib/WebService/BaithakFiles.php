@@ -82,8 +82,17 @@ class BaithakFiles
     /** The files of a booking with their place on disk, in upload order. */
     public static function Attached(string $ref): array
     {
-        $rows = self::Rows('SELECT `file_name`, `extension`, `stored_name` FROM `baithak_files` WHERE `reference_number` = @ref ORDER BY `file_id`', ['@ref' => $ref]);
-        return array_map(fn($r) => ['name' => $r['file_name'], 'extension' => $r['extension'], 'path' => self::Dir() . '/' . $r['stored_name']], $rows);
+        $rows = self::Rows('SELECT `file_id`, `file_name`, `extension`, `stored_name` FROM `baithak_files` WHERE `reference_number` = @ref ORDER BY `file_id`', ['@ref' => $ref]);
+        return array_map(fn($r) => [
+            'id' => (int)$r['file_id'], 'name' => $r['file_name'], 'extension' => $r['extension'],
+            'mime' => self::MIME[$r['extension']] ?? 'application/octet-stream', 'path' => self::Dir() . '/' . $r['stored_name'],
+        ], $rows);
+    }
+
+    /** @return string[] the booking IDs that have files, without the cancelled bookings */
+    public static function BookingsWithFiles(): array
+    {
+        return array_column(self::Rows('SELECT DISTINCT f.reference_number FROM `baithak_files` f JOIN `reservation_instances` i ON i.reference_number = f.reference_number JOIN `reservation_series` s ON s.series_id = i.series_id WHERE s.status_id IN (1, 3)', []), 'reference_number');
     }
 
     public static function Find(string $ref, int $fileId): ?array
@@ -119,6 +128,7 @@ class BaithakFiles
         }
         ServiceLocator::GetDatabase()->Execute($c);
         BaithakWhatsApp::FileAdded($ref);
+        BaithakDrive::Changed($ref);
         return null;
     }
 
@@ -153,6 +163,7 @@ class BaithakFiles
         $c = new AdHocCommand('DELETE FROM `baithak_files` WHERE `file_id` = @id');
         $c->AddParameter(new Parameter('@id', (int)$file['file_id']));
         ServiceLocator::GetDatabase()->Execute($c);
+        BaithakDrive::Changed($file['reference_number']);
     }
 }
 
