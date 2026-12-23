@@ -8,3 +8,4 @@ librebooking/config/config.php
 librebooking/tpl_c/*
 librebooking/baithak-files/
 librebooking/config/baithak_whatsapp.php
+librebooking/config/baithak_sheet.php

@@ -56,6 +56,7 @@ class ReservationWriteWebService
                 RestResponse::CREATED_CODE
             );
             BaithakWhatsApp::Created((string)$result->CreatedReferenceNumber());
+            BaithakSheet::Changed((string)$result->CreatedReferenceNumber());
         } else {
             Log::Debug('ReservationWriteWebService.Create() - Reservation Failed.');
 
@@ -107,6 +108,7 @@ class ReservationWriteWebService
                 RestResponse::OK_CODE
             );
             BaithakWhatsApp::Updated((string)$referenceNumber);
+            BaithakSheet::Changed((string)$referenceNumber);
         } else {
             Log::Debug('ReservationWriteWebService.Update() - Reservation Failed.');
 
@@ -221,6 +223,7 @@ class ReservationWriteWebService
             );
 
             $this->server->WriteResponse(new DeletedResponse(), RestResponse::OK_CODE);
+            BaithakSheet::Changed((string)$referenceNumber);
         } else {
             Log::Debug('ReservationWriteWebService.Delete() - Reservation Failed.');
 

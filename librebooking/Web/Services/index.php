@@ -128,6 +128,9 @@ ApiTokens::LogRequest((int)$app->response()->status(), (string)$app->response()-
 // Baithak: WhatsApp message for a new or changed booking, after the response is sent.
 BaithakWhatsApp::SendQueued();
 
+// Baithak: the row of a new, changed or cancelled booking in the Google Sheet.
+BaithakSheet::SyncChanged();
+
 function RegisterApiTokens(SlimServer $server, SlimWebServiceRegistry $registry)
 {
     $webService = new ApiTokensWebService($server);

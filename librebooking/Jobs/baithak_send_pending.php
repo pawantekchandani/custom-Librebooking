@@ -1,7 +1,8 @@
 <?php
 
 /**
- * Baithak: sends the WhatsApp and Slack messages of new bookings whose file upload did not finish.
+ * Baithak: sends the WhatsApp and Slack messages of new bookings whose file upload did not finish,
+ * and writes the Google Sheet rows that did not go through.
  * Cron, every 5 minutes. Only alt-php 8.5 has the needed extensions on this host:
  * /opt/alt/php85/usr/bin/php -d memory_limit=512M -f /home/d5tufj19l3xq/booking.baithakrestaurant.in/Jobs/baithak_send_pending.php
  */
@@ -13,13 +14,21 @@ require_once(ROOT_DIR . 'Jobs/JobCop.php');
 
 JobCop::EnsureCommandLine();
 
-try {
-    $count = BaithakWhatsApp::SendPending();
-    if ($count > 0) {
-        Log::Debug('baithak_send_pending.php sent %s bookings', $count);
+$failed = false;
+$tasks = [
+    'booking messages' => fn() => BaithakWhatsApp::SendPending(),
+    'Google Sheet rows' => fn() => BaithakSheet::Sync(),
+];
+foreach ($tasks as $name => $run) {
+    try {
+        $count = $run();
+        if ($count > 0) {
+            Log::Debug('baithak_send_pending.php: %s %s', $count, $name);
+        }
+    } catch (Throwable $ex) {
+        Log::Error('Error in baithak_send_pending.php, %s: %s', $name, $ex);
+        echo "Error, $name: " . $ex->getMessage() . "\n";
+        $failed = true;
     }
-} catch (Throwable $ex) {
-    Log::Error('Error running baithak_send_pending.php: %s', $ex);
-    echo 'Error: ' . $ex->getMessage() . "\n";
-    exit(1);
 }
+exit($failed ? 1 : 0);
