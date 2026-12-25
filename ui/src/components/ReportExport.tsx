@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { reportPdf, type Booking } from '../api'
+import { DEFAULT_DECO, NO_DJ, reportPdf, type Booking } from '../api'
 import { fmtMoney, fmtShort, fmtTime, today } from '../dates'
 import { Modal, useToast } from './ui'
 
@@ -35,8 +35,8 @@ const COLUMNS: Column[] = [
   { id: 'pricing', label: 'Pricing mode', type: 'text', get: (b) => b.pricing, on: false, width: 13 },
   { id: 'plate', label: 'Per plate cost', type: 'number', get: (b) => b.plate || '', on: false, width: 14 },
   { id: 'amount', label: 'Booking amount', type: 'number', get: (b) => (b.undecided ? 'Not Decided' : b.amount), on: false, width: 16 },
-  { id: 'dj', label: 'DJ amount', type: 'number', get: (b) => (b.dj === 'Complementary' ? b.dj : b.djAmount), on: false, width: 12 },
-  { id: 'deco', label: 'Decoration amount', type: 'number', get: (b) => (b.deco === 'Complementary' ? b.deco : b.decoAmount), on: false, width: 18 },
+  { id: 'dj', label: 'DJ amount', type: 'number', get: (b) => (b.dj === 'Separate' ? b.djAmount : b.dj || NO_DJ), on: false, width: 12 },
+  { id: 'deco', label: 'Decoration amount', type: 'number', get: (b) => (b.deco === 'Separate' ? b.decoAmount : b.deco || DEFAULT_DECO), on: false, width: 18 },
   { id: 'total', label: 'Total amount', type: 'number', get: (b) => (b.undecided ? 'Not Decided' : b.total), on: true, width: 14 },
   { id: 'advance', label: 'Advance', type: 'number', get: (b) => b.advance, on: true, width: 12 },
   { id: 'pending', label: 'Pending', type: 'number', get: (b) => (b.undecided && b.status === 'confirmed' ? 'Not Decided' : b.pending), on: true, width: 12 },

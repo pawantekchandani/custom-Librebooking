@@ -201,7 +201,7 @@ class BaithakSheet
         $decoration = $addOn('Decoration');
         $total = $amount + $dj + $decoration;
         $undecided = ($f['Pricing mode'] ?? '') === 'Ala Carte';
-        $shown = static fn(string $key, int $price): int|string => ($f[$key] ?? '') === 'Complementary' ? 'Complementary' : $price;
+        $shown = static fn(string $key, int $price): int|string => $price ?: BaithakWhatsApp::AddOnText($key, $f[$key] ?? '', $price);
         $row = [
             $ref, $advance > 0 ? 'Confirmed' : 'Tentative', self::Serial($start->format('Y-m-d')),
             $start->format('g:i A') . ' to ' . $end->format('g:i A'), $r['hall'], ($f['Customer'] ?? '') ?: $r['title'],

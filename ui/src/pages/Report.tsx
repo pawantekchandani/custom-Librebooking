@@ -1,6 +1,6 @@
 import { isAdmin, useSession } from '../auth'
 import { useEffect, useMemo, useState } from 'react'
-import { PAY_MODES, getBookings, type Booking } from '../api'
+import { DEFAULT_DECO, NO_DJ, PAY_MODES, getBookings, type Booking } from '../api'
 import { useBookingDialogs } from '../components/BookingDialogs'
 import { ReportExport } from '../components/ReportExport'
 import { DateInput, StatusPill } from '../components/ui'
@@ -253,8 +253,8 @@ export function Report() {
           {select('status', 'Status', [['confirmed', 'Confirmed'], ['tentative', 'Tentative']])}
           {select('event', 'Event type', events.map((e) => [e, e]))}
           {select('createdBy', 'Created by', people.map((p) => [p, p]))}
-          {select('dj', 'DJ', [['Complementary', 'Complementary'], ['Separate', 'Separate'], ['no', 'No DJ']])}
-          {select('deco', 'Decoration', [['Complementary', 'Complementary'], ['Separate', 'Separate'], ['no', 'No decoration']])}
+          {select('dj', 'DJ', [['no', NO_DJ], ['Complimentary', 'Complimentary'], ['Separate', 'Separate']])}
+          {select('deco', 'Decoration', [['no', DEFAULT_DECO], ['Complimentary', 'Complimentary'], ['Separate', 'Separate']])}
           {select('payment', 'Advance', [['none', 'No advance yet'], ['many', 'More than 1 payment'], ...receivers.map((r): [string, string] => [r, `Received by ${r}`])])}
           {select('payMode', 'Payment mode', [...PAY_MODES.map((m): [string, string] => [m, m]), ['none', 'Mode not recorded']])}
           {select('edited', 'Edited', [['yes', 'Edited'], ['no', 'Not edited']])}

@@ -1,5 +1,5 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { FILE_TYPES, MAX_PHONES, PAY_MODES, addPayments, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, sendWhatsApp, uploadFile, type AddOnMode, type Booking, type BookingFile, type Hall, type PayMode, type Payment, type PricingMode, type Slot } from '../api'
+import { DEFAULT_DECO, FILE_TYPES, MAX_PHONES, NO_DJ, PAY_MODES, addPayments, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, sendWhatsApp, uploadFile, type AddOnMode, type Booking, type BookingFile, type Hall, type PayMode, type Payment, type PricingMode, type Slot } from '../api'
 import { canApprove, canEdit, useSession } from '../auth'
 import { useData } from '../data'
 import { addDays, fmtLong, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
@@ -107,7 +107,7 @@ function priceError(p: Price, total: number, advance: number): string {
 }
 
 const totalText = (b: Booking) => (b.undecided ? 'Not Decided' : b.total ? fmtMoney(b.total) : 'Not entered')
-const addOnText = (mode: AddOnMode | '', amount: number) => (mode === 'Separate' ? `Separate · ${fmtMoney(amount)}` : mode || 'No')
+const addOnText = (mode: AddOnMode | '', amount: number, none: string) => (mode === 'Separate' ? `Separate · ${fmtMoney(amount)}` : mode || none)
 
 /** Pricing mode, per plate cost, decoration, DJ, and the calculated total. */
 function PriceFields({ id, price, onChange, guests, oldAmount = 0 }: { id: string; price: Price; onChange: (p: Price) => void; guests: string; oldAmount?: number }) {
@@ -115,13 +115,13 @@ function PriceFields({ id, price, onChange, guests, oldAmount = 0 }: { id: strin
   const cost = (key: string, label: string, value: string, set: (v: string) => void, placeholder: string) => (
     <div className="field"><label htmlFor={`${id}-${key}`}>{label}</label><input id={`${id}-${key}`} className="input" value={value} onChange={(e) => set(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder={placeholder} /></div>
   )
-  const addOn = (key: 'dj' | 'deco', name: string, placeholder: string) => (
+  const addOn = (key: 'dj' | 'deco', name: string, none: string, placeholder: string) => (
     <div className="grid-2">
       <div className="field">
         <label htmlFor={`${id}-${key}`}>{name}</label>
         <select id={`${id}-${key}`} className="input" value={price[key].mode} onChange={(e) => onChange({ ...price, [key]: { ...price[key], mode: e.target.value as AddOnMode | '' } })}>
-          <option value="">Not selected</option>
-          <option>Complementary</option>
+          <option value="">{none}</option>
+          <option>Complimentary</option>
           <option>Separate</option>
         </select>
       </div>
@@ -145,8 +145,8 @@ function PriceFields({ id, price, onChange, guests, oldAmount = 0 }: { id: strin
         </div>
         {price.mode === 'Per person' && cost('plate', 'Per plate cost (₹)', price.plate, (plate) => onChange({ ...price, plate }), '800')}
       </div>
-      {addOn('deco', 'Decoration', '20000')}
-      {addOn('dj', 'DJ', '15000')}
+      {addOn('deco', 'Decoration', DEFAULT_DECO, '20000')}
+      {addOn('dj', 'DJ', NO_DJ, '15000')}
       <div className="total-box">
         <span>Total Amount</span>
         <output>{price.mode === 'Ala Carte' ? 'Not Decided' : total ? fmtMoney(total) : '—'}</output>
@@ -539,8 +539,8 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
         <dt>Guests</dt><dd>{b.guests || '—'}</dd>
         {b.pricing ? (<><dt>Pricing mode</dt><dd>{b.pricing}</dd></>) : (<><dt>Hall amount</dt><dd>{b.amount ? fmtMoney(b.amount) : 'Not entered'}</dd></>)}
         {b.plate > 0 && (<><dt>Per plate cost</dt><dd>{fmtMoney(b.plate)}</dd></>)}
-        <dt>Decoration</dt><dd>{addOnText(b.deco, b.decoAmount)}</dd>
-        <dt>DJ</dt><dd>{addOnText(b.dj, b.djAmount)}</dd>
+        <dt>Decoration</dt><dd>{addOnText(b.deco, b.decoAmount, DEFAULT_DECO)}</dd>
+        <dt>DJ</dt><dd>{addOnText(b.dj, b.djAmount, NO_DJ)}</dd>
         <dt>Total Amount</dt><dd><b>{totalText(b)}</b></dd>
         {b.status === 'confirmed' && b.total > 0 && (<><dt>Pending payment</dt><dd><b>{fmtMoney(b.pending)}</b></dd></>)}
         <dt>Created by</dt><dd>{b.createdBy}{b.createdAt && <span className="muted"> · {fmtStamp(b.createdAt)}</span>}</dd>

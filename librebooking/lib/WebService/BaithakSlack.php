@@ -49,18 +49,12 @@ class BaithakSlack
     {
         // Slack reads <, > and & as markup, so they are escaped.
         $e = static fn($v): string => str_replace(['&', '<', '>'], ['&amp;', '&lt;', '&gt;'], (string)$v);
-        $rs = static fn(int $n): string => '₹' . number_format($n);
-        $price = array_filter([
-            $e($b['pricing']) . ($b['plate'] > 0 ? ' ' . $rs($b['plate']) . ' per plate' : ''),
-            $b['decoration'] ? 'Decoration ' . $rs($b['decoration']) : '',
-            $b['dj'] ? 'DJ ' . $rs($b['dj']) : '',
-            ...array_map(static fn(string $name): string => "$name Complementary", $b['complementary']),
-        ]);
         return ($template === 'booking_updated' ? '*Booking updated*' : '*Booking details*') . "\n"
             . $e($b['customer']) . ' · ' . $e($b['status']) . "\n"
             . $e($b['hall']) . ' · ' . $b['date'] . ' · ' . $b['time'] . "\n"
-            . $e($b['guests']) . ' guests · Total ' . ($b['undecided'] ? 'Not Decided' : $rs($b['total'])) . ' · Advance ' . $rs($b['advance'])
-            . ($price ? "\n" . implode(' · ', $price) : '');
+            . $e($b['guests']) . ' guests' . ($b['pricing'] === '' ? '' : ' · ' . $e(BaithakWhatsApp::PricingText($b))) . "\n"
+            . 'Decoration: ' . $b['decorationText'] . ' · DJ: ' . $b['djText'] . "\n"
+            . 'Total ' . BaithakWhatsApp::TotalText($b) . ' · Advance ₹' . BaithakWhatsApp::Money($b['advance']);
     }
 
     private static function Dm(string $token, string $user, string $text, string $pdf): void

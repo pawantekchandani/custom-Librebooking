@@ -6,6 +6,7 @@
  * - Each message goes to every customer number of the booking (up to 5) and to the staff numbers that the admin saves in the app.
  * - booking_details goes out on every new booking.
  * - booking_updated goes out every time an edit or a payment is saved.
+ * - The _v2 template of each is used as soon as Meta has approved it. Until then the older one goes out.
  * Both carry a PDF with all booking details, the full Notes and the photos and PDF files of the booking.
  * A new booking with files waits until the app has uploaded them. If the app stops before that,
  * Jobs/baithak_send_pending.php (a cron job) sends it.
@@ -154,7 +155,8 @@ class BaithakWhatsApp
             'amount' => $amount,
             'dj' => $dj,
             'decoration' => $decoration,
-            'complementary' => array_filter(['DJ', 'Decoration'], static fn(string $k): bool => ($f[$k] ?? '') === 'Complementary'),
+            'djText' => self::AddOnText('DJ', $f['DJ'] ?? '', $dj),
+            'decorationText' => self::AddOnText('Decoration', $f['Decoration'] ?? '', $decoration),
             'pricing' => $f['Pricing mode'] ?? '', // empty on bookings made before pricing modes
             'plate' => (int)($f['Per plate cost'] ?? 0),
             'undecided' => ($f['Pricing mode'] ?? '') === 'Ala Carte',
@@ -163,6 +165,23 @@ class BaithakWhatsApp
             'advance' => $advance,
             'notes' => $f['Notes'] ?? '',
         ];
+    }
+
+    /** How DJ or decoration is shown: its price, "Complimentary", or what the customer gets when nothing is chosen. */
+    public static function AddOnText(string $key, string $line, int $price): string
+    {
+        return $price > 0 ? '₹' . self::Money($price) : ($line === 'Complimentary' ? $line : ($key === 'DJ' ? 'No' : 'Default'));
+    }
+
+    /** "Per person, ₹800 per plate" or "Ala Carte". Empty on bookings made before pricing modes. */
+    public static function PricingText(array $b): string
+    {
+        return $b['pricing'] . ($b['plate'] > 0 ? ', ₹' . self::Money($b['plate']) . ' per plate' : '');
+    }
+
+    public static function TotalText(array $b): string
+    {
+        return $b['undecided'] ? 'Not Decided' : '₹' . self::Money($b['total']);
     }
 
     /** Call after a booking is created. */
@@ -316,22 +335,36 @@ class BaithakWhatsApp
             unlink($pdf);
         }
         $text = static fn(string $v): array => ['type' => 'text', 'text' => $v === '' ? '-' : $v];
+        $priced = true; // the _v2 templates also have the pricing, decoration and DJ
         foreach ($receivers as $phone => $name) {
+            $message = static fn(string $name, array $values): string => json_encode([
+                'messaging_product' => 'whatsapp',
+                'to' => '91' . $phone,
+                'type' => 'template',
+                'template' => [
+                    'name' => $name,
+                    'language' => ['code' => 'en'],
+                    'components' => [
+                        ['type' => 'header', 'parameters' => [['type' => 'document', 'document' => ['id' => $media['id'], 'filename' => 'Baithak-booking.pdf']]]],
+                        ['type' => 'body', 'parameters' => array_map($text, $values)],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR);
             // One refused number must not stop the others.
             try {
-                $sent = self::Call($settings, 'messages', json_encode([
-                    'messaging_product' => 'whatsapp',
-                    'to' => '91' . $phone,
-                    'type' => 'template',
-                    'template' => [
-                        'name' => $template,
-                        'language' => ['code' => 'en'],
-                        'components' => [
-                            ['type' => 'header', 'parameters' => [['type' => 'document', 'document' => ['id' => $media['id'], 'filename' => 'Baithak-booking.pdf']]]],
-                            ['type' => 'body', 'parameters' => array_map($text, self::BodyValues($b))],
-                        ],
-                    ],
-                ], JSON_THROW_ON_ERROR));
+                $sent = null;
+                if ($priced) {
+                    try {
+                        $sent = self::Call($settings, 'messages', $message($template . '_v2', self::BodyValues($b, true)));
+                    } catch (RuntimeException $e) {
+                        // 132001: Meta has not approved the _v2 template (yet). Then the older one goes out.
+                        if (!str_contains($e->getMessage(), ' 132001 ')) {
+                            throw $e;
+                        }
+                        $priced = false;
+                    }
+                }
+                $sent ??= self::Call($settings, 'messages', $message($template, self::BodyValues($b, false)));
                 self::Record($b['ref'], $template, "sent $name " . ($sent['messages'][0]['id'] ?? ''));
                 $results[] = ['name' => $name, 'sent' => true];
             } catch (Throwable $e) {
@@ -342,12 +375,14 @@ class BaithakWhatsApp
         return $results;
     }
 
-    /** The values {{1}} to {{8}} of both templates. Meta refuses line breaks, tabs and long runs of spaces in them. */
-    private static function BodyValues(array $b): array
+    /** The values {{1}}, {{2}}... of the templates: 11 for _v2, 8 for the older ones. Meta refuses line breaks, tabs and long runs of spaces in them. */
+    private static function BodyValues(array $b, bool $priced): array
     {
         $values = [
             mb_substr($b['customer'], 0, 60), $b['status'], $b['hall'], $b['date'], $b['time'], $b['guests'],
-            $b['undecided'] ? 'Not Decided' : self::Money($b['total']), self::AdvanceText($b),
+            // The older templates have a fixed ₹ before the total.
+            ...($priced ? [self::PricingText($b), $b['decorationText'], $b['djText'], self::TotalText($b)] : [$b['undecided'] ? 'Not Decided' : self::Money($b['total'])]),
+            self::AdvanceText($b),
         ];
         return array_map(static fn($v) => trim(preg_replace('/\s+/u', ' ', (string)$v)), $values);
     }
@@ -376,7 +411,7 @@ class BaithakWhatsApp
     }
 
     /** 125000 becomes 1,25,000. */
-    private static function Money(int $n): string
+    public static function Money(int $n): string
     {
         return preg_replace('/(?<=\d)(?=(\d\d)+\d$)/', ',', (string)$n);
     }
@@ -437,14 +472,8 @@ class BaithakWhatsApp
         } elseif (($b['dj'] || $b['decoration']) && !$b['undecided']) {
             $money .= $row('Booking amount', $rs($b['amount']));
         }
-        if ($b['dj'] || $b['decoration']) {
-            $money .= $b['dj'] ? $row('DJ', $rs($b['dj'])) : '';
-            $money .= $b['decoration'] ? $row('Decoration', $rs($b['decoration'])) : '';
-        }
-        foreach ($b['complementary'] as $name) {
-            $money .= $row($name, 'Complementary');
-        }
-        $money .= $row('Total amount', '<b>' . ($b['undecided'] ? 'Not Decided' : $rs($b['total'])) . '</b>');
+        $money .= $row('Decoration', $b['decorationText']) . $row('DJ', $b['djText']);
+        $money .= $row('Total amount', '<b>' . self::TotalText($b) . '</b>');
         $money .= $row('Advance paid', $b['advance'] > 0 ? '<b>' . $rs($b['advance']) . '</b>' : 'None yet');
 
         $payments = '';

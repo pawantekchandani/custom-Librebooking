@@ -240,8 +240,10 @@ const payModeOf = (v: string | undefined): PayMode | '' => (PAY_MODES as readonl
 
 /** Per person: guests × per plate cost. Ala Carte: the total is not decided yet. '' on bookings made before pricing modes. */
 export type PricingMode = 'Per person' | 'Ala Carte'
-/** DJ and decoration: free with the booking, or charged on top of it. '' when not chosen. */
-export type AddOnMode = 'Complementary' | 'Separate'
+/** DJ and decoration: free, or charged on top of the booking. '' is no DJ, or the hall's default decoration; it costs nothing. */
+export type AddOnMode = 'Complimentary' | 'Separate'
+export const NO_DJ = 'No'
+export const DEFAULT_DECO = 'Default'
 
 export interface EditEntry {
   at: string // YYYY-MM-DD HH:MM (IST)
@@ -346,11 +348,12 @@ export function parseDescription(desc: string | null): { fields: Record<string, 
   return { fields, payments, edits, created }
 }
 
-// "DJ: Yes | 15000" is a separate price, "DJ: Complementary" is free, "DJ: No" is not chosen. Older bookings can have no line.
+// "DJ: Yes | 15000" is a separate price, "DJ: Complimentary" is free, "DJ: No" is no DJ. "Decoration: No" is the default decoration;
+// this text stays as it is, because the server refuses a payment that changes any other line of an older booking.
 const addOnLine = (key: string, mode: AddOnMode | '', price: number) => `${key}: ${mode === 'Separate' ? `Yes | ${price}` : mode || 'No'}`
 function addOnOf(value: string | undefined): [AddOnMode | '', number] {
   const [word, price] = (value ?? '').split('|').map((x) => x.trim())
-  return word === 'Yes' ? ['Separate', Number(price) || 0] : [word === 'Complementary' ? word : '', 0]
+  return word === 'Yes' ? ['Separate', Number(price) || 0] : [word === 'Complimentary' ? word : '', 0]
 }
 
 export function buildDescription(d: BookingDetails): string {
