@@ -32,12 +32,14 @@ const COLUMNS: Column[] = [
   { id: 'event', label: 'Event type', type: 'text', get: (b) => b.event, on: true, width: 16 },
   { id: 'guests', label: 'Guests', type: 'number', get: (b) => b.guests, on: true, width: 9 },
   { id: 'status', label: 'Status', type: 'text', get: (b) => (b.status === 'confirmed' ? 'Confirmed' : 'Tentative'), on: true, width: 11 },
-  { id: 'amount', label: 'Booking amount', type: 'number', get: (b) => b.amount, on: false, width: 16 },
-  { id: 'dj', label: 'DJ amount', type: 'number', get: (b) => b.djAmount, on: false, width: 12 },
-  { id: 'deco', label: 'Decoration amount', type: 'number', get: (b) => b.decoAmount, on: false, width: 18 },
-  { id: 'total', label: 'Total amount', type: 'number', get: (b) => b.total, on: true, width: 14 },
+  { id: 'pricing', label: 'Pricing mode', type: 'text', get: (b) => b.pricing, on: false, width: 13 },
+  { id: 'plate', label: 'Per plate cost', type: 'number', get: (b) => b.plate || '', on: false, width: 14 },
+  { id: 'amount', label: 'Booking amount', type: 'number', get: (b) => (b.undecided ? 'Not Decided' : b.amount), on: false, width: 16 },
+  { id: 'dj', label: 'DJ amount', type: 'number', get: (b) => (b.dj === 'Complementary' ? b.dj : b.djAmount), on: false, width: 12 },
+  { id: 'deco', label: 'Decoration amount', type: 'number', get: (b) => (b.deco === 'Complementary' ? b.deco : b.decoAmount), on: false, width: 18 },
+  { id: 'total', label: 'Total amount', type: 'number', get: (b) => (b.undecided ? 'Not Decided' : b.total), on: true, width: 14 },
   { id: 'advance', label: 'Advance', type: 'number', get: (b) => b.advance, on: true, width: 12 },
-  { id: 'pending', label: 'Pending', type: 'number', get: (b) => b.pending, on: true, width: 12 },
+  { id: 'pending', label: 'Pending', type: 'number', get: (b) => (b.undecided && b.status === 'confirmed' ? 'Not Decided' : b.pending), on: true, width: 12 },
   { id: 'payments', label: 'Payment details', type: 'text', get: (b) => b.payments.map((p) => [fmtDay(p.date), fmtMoney(p.amount), p.mode, p.by && `received by ${p.by}`].filter(Boolean).join(', ')).join('; '), on: false, width: 45, long: true },
   { id: 'holdUntil', label: 'Hold until', type: 'text', get: (b) => (b.holdUntil ? fmtDayTime(b.holdUntil.replace('T', ' ')) : ''), on: false, width: 20 },
   { id: 'createdBy', label: 'Created by', type: 'text', get: (b) => b.createdBy, on: true, width: 20 },
@@ -91,8 +93,8 @@ export function ReportExport({ rows, period, slotLabel, onClose }: {
         const body = rows.map((b) => cols.map((c) => {
           const v = c.get(b, slotLabel)
           if (v === '') return null
-          if (c.type === 'date') return { value: new Date(`${v}T00:00:00Z`), type: Date, format: 'mm\\/dd\\/yy' }
-          return c.type === 'number' ? { value: Number(v), type: Number, format: '#,##0' } : { value: String(v), type: String }
+          if (c.type === 'date') return { value: new Date(`${v}T00:00:00Z`), type: Date, format: 'dd mmm yy' }
+          return typeof v === 'number' ? { value: v, type: Number, format: '#,##0' } : { value: v, type: String }
         }))
         save(await writeExcelFile([head, ...body], { sheet: 'Bookings', columns: cols.map((c) => ({ width: c.width })), stickyRowsCount: 1 }).toBlob(), name)
       } else {
@@ -101,7 +103,8 @@ export function ReportExport({ rows, period, slotLabel, onClose }: {
           columns: cols.map((c) => ({ label: c.label, number: c.type === 'number', long: !!c.long })),
           rows: rows.map((b) => cols.map((c) => {
             const v = c.get(b, slotLabel)
-            return c.type === 'date' ? fmtDay(String(v)) : typeof v === 'number' ? v.toLocaleString('en-IN') : v
+            const text = c.type === 'date' ? fmtDay(String(v)) : typeof v === 'number' ? v.toLocaleString('en-IN') : v
+            return text.replace(/\b(\d\d) ([A-Z][a-z]{2}) (\d\d)\b/g, '$1\u00a0$2\u00a0$3') // a date stays on one line
           })),
         }), name)
       }

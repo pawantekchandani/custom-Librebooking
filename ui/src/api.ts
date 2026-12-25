@@ -238,6 +238,11 @@ export const PAY_MODES = ['Cash', 'UPI', 'Bank transfer', 'Card', 'Cheque'] as c
 export type PayMode = (typeof PAY_MODES)[number]
 const payModeOf = (v: string | undefined): PayMode | '' => (PAY_MODES as readonly string[]).includes(v ?? '') ? (v as PayMode) : ''
 
+/** Per person: guests × per plate cost. Ala Carte: the total is not decided yet. '' on bookings made before pricing modes. */
+export type PricingMode = 'Per person' | 'Ala Carte'
+/** DJ and decoration: free with the booking, or charged on top of it. '' when not chosen. */
+export type AddOnMode = 'Complementary' | 'Separate'
+
 export interface EditEntry {
   at: string // YYYY-MM-DD HH:MM (IST)
   by: string
@@ -258,12 +263,15 @@ export interface Booking {
   otherPhones: string[] // more customer numbers that also get the WhatsApp messages
   guests: number
   event: string
-  amount: number // hall amount agreed or quoted with the customer, 0 when not entered
-  dj: boolean // customer wants a DJ
-  djAmount: number // DJ price, added on top of the hall amount; 0 when no DJ
-  deco: boolean // customer wants decoration
-  decoAmount: number // decoration price, added on top of the hall amount; 0 when no decoration
-  total: number // amount + djAmount + decoAmount: what the customer pays in all
+  pricing: PricingMode | ''
+  plate: number // per plate cost, 0 unless the pricing is per person
+  amount: number // guests × plate; on older bookings the hall amount typed by staff; 0 for Ala Carte
+  dj: AddOnMode | ''
+  djAmount: number // DJ price, 0 unless Separate
+  deco: AddOnMode | ''
+  decoAmount: number // decoration price, 0 unless Separate
+  undecided: boolean // Ala Carte: the total shows as "Not Decided"
+  total: number // amount + djAmount + decoAmount: what the customer pays in all; 0 while undecided
   payments: Payment[]
   advance: number // total of payments
   pending: number // confirmed bookings only: total not yet received
@@ -298,10 +306,12 @@ export interface BookingDetails {
   otherPhones: string[] // more customer numbers that also get the WhatsApp messages
   guests: number
   event: string
+  pricing: PricingMode | ''
+  plate: number
   amount: number
-  dj: boolean
+  dj: AddOnMode | ''
   djAmount: number
-  deco: boolean
+  deco: AddOnMode | ''
   decoAmount: number
   payments: Payment[]
   holdUntil: string
@@ -336,6 +346,13 @@ export function parseDescription(desc: string | null): { fields: Record<string, 
   return { fields, payments, edits, created }
 }
 
+// "DJ: Yes | 15000" is a separate price, "DJ: Complementary" is free, "DJ: No" is not chosen. Older bookings can have no line.
+const addOnLine = (key: string, mode: AddOnMode | '', price: number) => `${key}: ${mode === 'Separate' ? `Yes | ${price}` : mode || 'No'}`
+function addOnOf(value: string | undefined): [AddOnMode | '', number] {
+  const [word, price] = (value ?? '').split('|').map((x) => x.trim())
+  return word === 'Yes' ? ['Separate', Number(price) || 0] : [word === 'Complementary' ? word : '', 0]
+}
+
 export function buildDescription(d: BookingDetails): string {
   const total = d.payments.reduce((a, p) => a + p.amount, 0)
   const lines = [
@@ -345,9 +362,12 @@ export function buildDescription(d: BookingDetails): string {
     `Event: ${oneLine(d.event)}`,
   ]
   if (d.otherPhones.length) lines.push(`Other phones: ${d.otherPhones.join(', ')}`)
+  // The server reads "Pricing mode", "Amount", "DJ" and "Decoration" for the messages and the Google Sheet.
+  if (d.pricing) lines.push(`Pricing mode: ${d.pricing}`)
+  if (d.plate > 0) lines.push(`Per plate cost: ${d.plate}`)
   if (d.amount > 0) lines.push(`Amount: ${d.amount}`)
-  lines.push(d.dj ? `DJ: Yes | ${d.djAmount}` : 'DJ: No')
-  lines.push(d.deco ? `Decoration: Yes | ${d.decoAmount}` : 'Decoration: No')
+  lines.push(addOnLine('DJ', d.dj, d.djAmount))
+  lines.push(addOnLine('Decoration', d.deco, d.decoAmount))
   lines.push(`Advance: ${total}`)
   if (d.holdUntil) lines.push(`Hold until: ${d.holdUntil}`)
   if (d.notes.trim()) lines.push(`Notes: ${oneLine(d.notes)}`)
@@ -379,15 +399,12 @@ function toBooking(r: RawReservation): Booking {
   const payments = listed.length ? listed : legacy > 0 ? [{ date: '', amount: legacy, by: '', mode: '' as const }] : []
   const advance = payments.reduce((a, p) => a + p.amount, 0)
   const amount = Number(d['Amount'] ?? 0) || 0
-  // "DJ: Yes | 15000" or "DJ: No". Older bookings have no DJ line.
-  const [djWord, djPrice] = (d['DJ'] ?? '').split('|').map((x) => x.trim())
-  const dj = djWord === 'Yes'
-  const djAmount = dj ? Number(djPrice) || 0 : 0
-  // "Decoration: Yes | 20000" or "Decoration: No". Older bookings have no Decoration line.
-  const [decoWord, decoPrice] = (d['Decoration'] ?? '').split('|').map((x) => x.trim())
-  const deco = decoWord === 'Yes'
-  const decoAmount = deco ? Number(decoPrice) || 0 : 0
-  const total = amount + djAmount + decoAmount
+  const [dj, djAmount] = addOnOf(d['DJ'])
+  const [deco, decoAmount] = addOnOf(d['Decoration'])
+  const mode = d['Pricing mode']
+  const pricing = mode === 'Per person' || mode === 'Ala Carte' ? mode : ''
+  const undecided = pricing === 'Ala Carte'
+  const total = undecided ? 0 : amount + djAmount + decoAmount
   return {
     ref: r.referenceNumber,
     hallId: String(r.resourceId),
@@ -403,11 +420,14 @@ function toBooking(r: RawReservation): Booking {
     otherPhones: (d['Other phones'] ?? '').split(',').map((x) => x.trim()).filter(Boolean),
     guests: Number(d['Guests'] ?? 0),
     event: d['Event'] ?? '',
+    pricing,
+    plate: Number(d['Per plate cost'] ?? 0) || 0,
     amount,
     dj,
     djAmount,
     deco,
     decoAmount,
+    undecided,
     total,
     payments,
     advance,
@@ -442,10 +462,12 @@ export interface NewBooking {
   otherPhones: string[] // more customer numbers that also get the WhatsApp messages
   guests: number
   event: string
+  pricing: PricingMode | ''
+  plate: number
   amount: number
-  dj: boolean
+  dj: AddOnMode | ''
   djAmount: number
-  deco: boolean
+  deco: AddOnMode | ''
   decoAmount: number
   payments: Payment[]
   holdUntil: string
@@ -601,7 +623,7 @@ export async function saveBooking(b: Booking, place: Placement, details: Booking
 
 const placementOf = (b: Booking): Placement => ({ hallId: b.hallId, date: b.date, start: b.start, end: b.end })
 export const detailsOf = (b: Booking): BookingDetails => ({
-  customer: b.customer, phone: b.phone, otherPhones: b.otherPhones, guests: b.guests, event: b.event, amount: b.amount, dj: b.dj, djAmount: b.djAmount, deco: b.deco, decoAmount: b.decoAmount, payments: b.payments,
+  customer: b.customer, phone: b.phone, otherPhones: b.otherPhones, guests: b.guests, event: b.event, pricing: b.pricing, plate: b.plate, amount: b.amount, dj: b.dj, djAmount: b.djAmount, deco: b.deco, decoAmount: b.decoAmount, payments: b.payments,
   holdUntil: b.holdUntil, notes: b.notes, privateNotes: b.privateNotes, createdBy: b.createdBy, createdAt: b.createdAt, edits: b.edits,
 })
 

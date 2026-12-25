@@ -1,5 +1,5 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { FILE_TYPES, MAX_PHONES, PAY_MODES, addPayments, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, sendWhatsApp, uploadFile, type Booking, type BookingFile, type Hall, type PayMode, type Payment, type Slot } from '../api'
+import { FILE_TYPES, MAX_PHONES, PAY_MODES, addPayments, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, sendWhatsApp, uploadFile, type AddOnMode, type Booking, type BookingFile, type Hall, type PayMode, type Payment, type PricingMode, type Slot } from '../api'
 import { canApprove, canEdit, useSession } from '../auth'
 import { useData } from '../data'
 import { addDays, fmtLong, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
@@ -75,39 +75,84 @@ function toPayments(rows: PayRow[]): Payment[] | string {
 /** Booking amount as typed: a whole number of rupees, or 0 when empty or wrong. */
 const amountOf = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v) : 0)
 
-/** Checks the hall amount, the DJ and decoration choices and the advance total. Returns an error text or ''. */
-function amountError(amountText: string, advance: number, dj: AddOn, deco: AddOn): string {
-  const amount = amountOf(amountText)
-  if (amount <= 0) return 'Enter the hall amount (the hall price agreed or quoted).'
-  if (dj.on === '') return 'Choose whether the customer needs a DJ.'
-  if (dj.on === 'yes' && amountOf(dj.amount) <= 0) return 'Enter the DJ amount.'
-  if (deco.on === '') return 'Choose whether the customer needs decoration.'
-  if (deco.on === 'yes' && amountOf(deco.amount) <= 0) return 'Enter the decoration amount.'
-  if (advance > amount + addOnTotal(dj) + addOnTotal(deco)) return 'The advance received is more than the total amount.'
+/** The money part of a booking as typed in a form. */
+interface AddOn { mode: AddOnMode | ''; amount: string }
+interface Price { mode: PricingMode | ''; plate: string; dj: AddOn; deco: AddOn }
+const priceOf = (b: Booking): Price => ({
+  mode: b.pricing, plate: b.plate ? String(b.plate) : '',
+  dj: { mode: b.dj, amount: b.djAmount ? String(b.djAmount) : '' }, deco: { mode: b.deco, amount: b.decoAmount ? String(b.decoAmount) : '' },
+})
+const newPrice: Price = { mode: 'Per person', plate: '', dj: { mode: '', amount: '' }, deco: { mode: '', amount: '' } }
+
+/** The money fields to save, and the total. oldAmount is the hall amount of a booking made before pricing modes; it stays until a mode is chosen. */
+function priced(p: Price, guests: string, oldAmount = 0) {
+  const plate = p.mode === 'Per person' ? amountOf(p.plate) : 0
+  const amount = p.mode === 'Per person' ? amountOf(guests) * plate : p.mode === '' ? oldAmount : 0
+  const djAmount = p.dj.mode === 'Separate' ? amountOf(p.dj.amount) : 0
+  const decoAmount = p.deco.mode === 'Separate' ? amountOf(p.deco.amount) : 0
+  return {
+    fields: { pricing: p.mode, plate, amount, dj: p.dj.mode, djAmount, deco: p.deco.mode, decoAmount },
+    total: p.mode === 'Ala Carte' || !amount ? 0 : amount + djAmount + decoAmount, // 0 = not known
+  }
+}
+
+/** Checks the pricing, the DJ and decoration costs and the advance total. Returns an error text or ''. */
+function priceError(p: Price, total: number, advance: number): string {
+  if (p.mode === 'Per person' && amountOf(p.plate) <= 0) return 'Enter the per plate cost.'
+  if (p.mode === '' && !total) return 'Choose the pricing mode.'
+  if (p.dj.mode === 'Separate' && amountOf(p.dj.amount) <= 0) return 'Enter the DJ cost.'
+  if (p.deco.mode === 'Separate' && amountOf(p.deco.amount) <= 0) return 'Enter the decoration cost.'
+  if (total > 0 && advance > total) return 'The advance received is more than the total amount.'
   return ''
 }
 
-/** An extra (DJ or decoration) as typed in a form. '' means not chosen yet. */
-interface AddOn { on: '' | 'yes' | 'no'; amount: string }
-const addOnTotal = (a: AddOn) => (a.on === 'yes' ? amountOf(a.amount) : 0)
-const addOnOf = (on: boolean, amount: number): AddOn => ({ on: on ? 'yes' : 'no', amount: on ? String(amount) : '' })
+const totalText = (b: Booking) => (b.undecided ? 'Not Decided' : b.total ? fmtMoney(b.total) : 'Not entered')
+const addOnText = (mode: AddOnMode | '', amount: number) => (mode === 'Separate' ? `Separate · ${fmtMoney(amount)}` : mode || 'No')
 
-/** "<name> needed?" Yes / No, and its amount when Yes. */
-function AddOnFields({ name, value, onChange, id, placeholder }: { name: string; value: AddOn; onChange: (a: AddOn) => void; id: string; placeholder: string }) {
-  return (
+/** Pricing mode, per plate cost, decoration, DJ, and the calculated total. */
+function PriceFields({ id, price, onChange, guests, oldAmount = 0 }: { id: string; price: Price; onChange: (p: Price) => void; guests: string; oldAmount?: number }) {
+  const { fields: x, total } = priced(price, guests, oldAmount)
+  const cost = (key: string, label: string, value: string, set: (v: string) => void, placeholder: string) => (
+    <div className="field"><label htmlFor={`${id}-${key}`}>{label}</label><input id={`${id}-${key}`} className="input" value={value} onChange={(e) => set(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder={placeholder} /></div>
+  )
+  const addOn = (key: 'dj' | 'deco', name: string, placeholder: string) => (
     <div className="grid-2">
       <div className="field">
-        <label>{name} needed?</label>
-        <div className="row" role="radiogroup" aria-label={`${name} needed?`}>
-          {(['yes', 'no'] as const).map((v) => (
-            <label key={v} className="radio"><input type="radio" name={`${id}-on`} checked={value.on === v} onChange={() => onChange({ ...value, on: v })} /> {v === 'yes' ? 'Yes' : 'No'}</label>
-          ))}
-        </div>
+        <label htmlFor={`${id}-${key}`}>{name}</label>
+        <select id={`${id}-${key}`} className="input" value={price[key].mode} onChange={(e) => onChange({ ...price, [key]: { ...price[key], mode: e.target.value as AddOnMode | '' } })}>
+          <option value="">Not selected</option>
+          <option>Complementary</option>
+          <option>Separate</option>
+        </select>
       </div>
-      {value.on === 'yes' && (
-        <div className="field"><label htmlFor={`${id}-am`}>{name} amount (₹)</label><input id={`${id}-am`} className="input" value={value.amount} onChange={(e) => onChange({ ...value, amount: e.target.value.replace(/\D/g, '') })} inputMode="numeric" placeholder={placeholder} /></div>
-      )}
+      {price[key].mode === 'Separate' && cost(`${key}-cost`, `${name} cost (₹)`, price[key].amount, (amount) => onChange({ ...price, [key]: { ...price[key], amount } }), placeholder)}
     </div>
+  )
+  const parts = [
+    price.mode === 'Per person' ? `${amountOf(guests)} guests × ${fmtMoney(x.plate)}` : `Hall amount ${fmtMoney(x.amount)}`,
+    x.decoAmount > 0 && `Decoration ${fmtMoney(x.decoAmount)}`, x.djAmount > 0 && `DJ ${fmtMoney(x.djAmount)}`,
+  ].filter(Boolean)
+  return (
+    <>
+      <div className="grid-2">
+        <div className="field">
+          <label htmlFor={`${id}-mode`}>Pricing mode</label>
+          <select id={`${id}-mode`} className="input" value={price.mode} onChange={(e) => onChange({ ...price, mode: e.target.value as PricingMode | '' })}>
+            {price.mode === '' && <option value="">Not selected</option>}
+            <option>Per person</option>
+            <option>Ala Carte</option>
+          </select>
+        </div>
+        {price.mode === 'Per person' && cost('plate', 'Per plate cost (₹)', price.plate, (plate) => onChange({ ...price, plate }), '800')}
+      </div>
+      {addOn('deco', 'Decoration', '20000')}
+      {addOn('dj', 'DJ', '15000')}
+      <div className="total-box">
+        <span>Total Amount</span>
+        <output>{price.mode === 'Ala Carte' ? 'Not Decided' : total ? fmtMoney(total) : '—'}</output>
+        {total > 0 && <span className="muted">{parts.join(' + ')}</span>}
+      </div>
+    </>
   )
 }
 
@@ -308,12 +353,12 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
   const [others] = useState(() => findAll(hall.id, date, slot))
   const defaultHold = [addDays(today(), HOLD_DAYS), date].sort()[0]
   const [f, setF] = useState({
-    customer: '', guests: initialGuests ? String(initialGuests) : '', event: EVENT_TYPES[0], amount: '', holdUntil: defaultHold, notes: '', privateNotes: '',
+    customer: '', guests: initialGuests ? String(initialGuests) : '', event: EVENT_TYPES[0], holdUntil: defaultHold, notes: '', privateNotes: '',
   })
   const [phones, setPhones] = useState([''])
   const [rows, setRows] = useState<PayRow[]>([emptyRow(session.name)])
-  const [dj, setDj] = useState<AddOn>({ on: '', amount: '' })
-  const [deco, setDeco] = useState<AddOn>({ on: '', amount: '' })
+  const [price, setPrice] = useState<Price>(newPrice)
+  const money = priced(price, f.guests)
   const [files, setFiles] = useState<File[]>([])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -322,7 +367,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
   const [saved, setSaved] = useState<'tentative' | 'confirmed' | null>(null)
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setErr(''); setAskDouble(false) }
   const total = rowsTotal(rows)
-  const othersList = others.map((b) => `${b.customer} (${b.event}, ${b.total ? fmtMoney(b.total) : 'amount not entered'}, by ${b.createdBy})`)
+  const othersList = others.map((b) => `${b.customer} (${b.event}, total: ${totalText(b)}, by ${b.createdBy})`)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -334,7 +379,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     if (guests > hall.capacity) return setErr(`${hall.name} holds up to ${hall.capacity} guests.`)
     const payments = toPayments(rows)
     if (typeof payments === 'string') return setErr(payments)
-    const bad = amountError(f.amount, rowsTotal(rows), dj, deco)
+    const bad = priceError(price, money.total, rowsTotal(rows))
     if (bad) return setErr(bad)
     if (wordCount(f.notes) > MAX_NOTE_WORDS) return setErr(`Notes can have at most ${MAX_NOTE_WORDS} words.`)
     if (wordCount(f.privateNotes) > MAX_NOTE_WORDS) return setErr(`Internal/Private notes can have at most ${MAX_NOTE_WORDS} words.`)
@@ -343,7 +388,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     try {
       const { referenceNumber } = await createBooking({
         hallId: hall.id, date, slot, customer: f.customer.trim(), phone: numbers[0], otherPhones: numbers.slice(1),
-        guests, event: f.event, amount: amountOf(f.amount), dj: dj.on === 'yes', djAmount: addOnTotal(dj), deco: deco.on === 'yes', decoAmount: addOnTotal(deco), payments, holdUntil: f.holdUntil, notes: f.notes.trim(), privateNotes: f.privateNotes.trim(),
+        guests, event: f.event, ...money.fields, payments, holdUntil: f.holdUntil, notes: f.notes.trim(), privateNotes: f.privateNotes.trim(),
       }, session, files.length > 0)
       const failed = referenceNumber ? await uploadAll(referenceNumber, files) : files.map((x) => x.name)
       if (failed.length) window.alert(`The booking is saved, but these files did not upload: ${failed.join(', ')}. Open the booking and add them again.`)
@@ -398,13 +443,10 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
           <PhoneFields id="p" phones={phones} setPhones={(p) => { setPhones(p); setErr(''); setAskDouble(false) }} />
           <div className="field"><label htmlFor="g">Guests (max {hall.capacity})</label><input id="g" className="input" value={f.guests} onChange={set('guests')} inputMode="numeric" placeholder="150" /></div>
           <div className="field"><label htmlFor="e">Event</label><select id="e" className="input" value={f.event} onChange={set('event')}>{EVENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div>
-          <div className="field"><label htmlFor="am">Hall amount (₹)</label><input id="am" className="input" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" placeholder="250000" /></div>
           <div className="field"><label htmlFor="h">Hold until (if no advance)</label><DateInput id="h" value={f.holdUntil} min={today()} max={date} onChange={set('holdUntil')} /></div>
         </div>
-        <AddOnFields name="DJ" id="new-dj" placeholder="15000" value={dj} onChange={(d) => { setDj(d); setErr(''); setAskDouble(false) }} />
-        <AddOnFields name="Decoration" id="new-deco" placeholder="20000" value={deco} onChange={(d) => { setDeco(d); setErr(''); setAskDouble(false) }} />
-        {amountOf(f.amount) > 0 && addOnTotal(dj) + addOnTotal(deco) > 0 && <p className="muted">Total amount: <b>{fmtMoney(amountOf(f.amount) + addOnTotal(dj) + addOnTotal(deco))}</b> (hall {fmtMoney(amountOf(f.amount))}{addOnTotal(dj) > 0 && ` + DJ ${fmtMoney(addOnTotal(dj))}`}{addOnTotal(deco) > 0 && ` + decoration ${fmtMoney(addOnTotal(deco))}`})</p>}
-        <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount) + addOnTotal(dj) + addOnTotal(deco)} />
+        <PriceFields id="new" price={price} onChange={(p) => { setPrice(p); setErr(''); setAskDouble(false) }} guests={f.guests} />
+        <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={money.total} />
         <NotesField id="n" label="Customer Notes" hint="The customer will see this on WhatsApp." placeholder="Ye wala text customer ke pass whatsapp mei jayega." value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} />
         <NotesField id="pn" label="Internal/Private notes" hint="Only staff can see this. It is not sent to the customer." placeholder="Is field mei jo content likhenge wo private rahega." value={f.privateNotes} onChange={(v) => { setF({ ...f, privateNotes: v }); setErr('') }} />
         <FilePicker files={files} setFiles={setFiles} onError={setErr} />
@@ -495,10 +537,11 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
         <dt>Mobile</dt><dd>{b.phone ? [b.phone, ...b.otherPhones].map((p, i) => <Fragment key={p}>{i > 0 && ', '}<a href={`tel:${p}`}>{p}</a></Fragment>) : '—'}</dd>
         <dt>Event</dt><dd>{b.event || '—'}</dd>
         <dt>Guests</dt><dd>{b.guests || '—'}</dd>
-        <dt>Hall amount</dt><dd>{b.amount ? fmtMoney(b.amount) : 'Not entered'}</dd>
-        <dt>DJ</dt><dd>{b.dj ? `Yes · ${fmtMoney(b.djAmount)}` : 'No'}</dd>
-        <dt>Decoration</dt><dd>{b.deco ? `Yes · ${fmtMoney(b.decoAmount)}` : 'No'}</dd>
-        {(b.dj || b.deco) && b.amount > 0 && (<><dt>Total amount</dt><dd>{fmtMoney(b.total)}</dd></>)}
+        {b.pricing ? (<><dt>Pricing mode</dt><dd>{b.pricing}</dd></>) : (<><dt>Hall amount</dt><dd>{b.amount ? fmtMoney(b.amount) : 'Not entered'}</dd></>)}
+        {b.plate > 0 && (<><dt>Per plate cost</dt><dd>{fmtMoney(b.plate)}</dd></>)}
+        <dt>Decoration</dt><dd>{addOnText(b.deco, b.decoAmount)}</dd>
+        <dt>DJ</dt><dd>{addOnText(b.dj, b.djAmount)}</dd>
+        <dt>Total Amount</dt><dd><b>{totalText(b)}</b></dd>
         {b.status === 'confirmed' && b.total > 0 && (<><dt>Pending payment</dt><dd><b>{fmtMoney(b.pending)}</b></dd></>)}
         <dt>Created by</dt><dd>{b.createdBy}{b.createdAt && <span className="muted"> · {fmtStamp(b.createdAt)}</span>}</dd>
         {b.notes && (<><dt>Customer Notes</dt><dd>{b.notes}</dd></>)}
@@ -549,13 +592,14 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
   const { activeHalls, halls, slots, refresh } = useData()
   const toast = useToast()
   const [f, setF] = useState({
-    hallId: b.hallId, date: b.date, start: b.start, customer: b.customer, guests: String(b.guests || ''), amount: b.amount ? String(b.amount) : '',
+    hallId: b.hallId, date: b.date, start: b.start, customer: b.customer, guests: String(b.guests || ''),
     event: b.event, holdUntil: b.holdUntil, notes: b.notes, privateNotes: b.privateNotes, reason: '',
   })
   const [phones, setPhones] = useState([b.phone, ...b.otherPhones])
   const [rows, setRows] = useState<PayRow[]>(b.payments.length ? rowsOf(b.payments) : [emptyRow(session.name)])
-  const [dj, setDj] = useState<AddOn>(addOnOf(b.dj, b.djAmount))
-  const [deco, setDeco] = useState<AddOn>(addOnOf(b.deco, b.decoAmount))
+  const [price, setPrice] = useState<Price>(() => priceOf(b))
+  const oldAmount = b.pricing ? 0 : b.amount
+  const money = priced(price, f.guests, oldAmount)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setErr('') }
@@ -576,7 +620,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
     if (guests > hall.capacity) return setErr(`${hall.name} holds up to ${hall.capacity} guests.`)
     const payments = toPayments(rows)
     if (typeof payments === 'string') return setErr(payments)
-    const bad = amountError(f.amount, rowsTotal(rows), dj, deco)
+    const bad = priceError(price, money.total, rowsTotal(rows))
     if (bad) return setErr(bad)
     if (wordCount(f.notes) > MAX_NOTE_WORDS) return setErr(`Notes can have at most ${MAX_NOTE_WORDS} words.`)
     if (wordCount(f.privateNotes) > MAX_NOTE_WORDS) return setErr(`Internal/Private notes can have at most ${MAX_NOTE_WORDS} words.`)
@@ -586,7 +630,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
       await editBooking(
         b,
         { hallId: hall.id, date: f.date, start: slot.start, end: slot.end },
-        { ...detailsOf(b), customer: f.customer.trim(), phone: numbers[0], otherPhones: numbers.slice(1), guests, event: f.event, amount: amountOf(f.amount), dj: dj.on === 'yes', djAmount: addOnTotal(dj), deco: deco.on === 'yes', decoAmount: addOnTotal(deco), payments, holdUntil: f.holdUntil, notes: f.notes.trim(), privateNotes: f.privateNotes.trim() },
+        { ...detailsOf(b), customer: f.customer.trim(), phone: numbers[0], otherPhones: numbers.slice(1), guests, event: f.event, ...money.fields, payments, holdUntil: f.holdUntil, notes: f.notes.trim(), privateNotes: f.privateNotes.trim() },
         session.name,
         f.reason.trim(),
       )
@@ -620,12 +664,10 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
           <div className="field"><label htmlFor="ec">Customer name</label><input id="ec" className="input" value={f.customer} onChange={set('customer')} /></div>
           <PhoneFields id="ep" phones={phones} setPhones={(p) => { setPhones(p); setErr('') }} />
           <div className="field"><label htmlFor="eg">Guests{hall ? ` (max ${hall.capacity})` : ''}</label><input id="eg" className="input" value={f.guests} onChange={set('guests')} inputMode="numeric" /></div>
-          <div className="field"><label htmlFor="eam">Hall amount (₹)</label><input id="eam" className="input" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value.replace(/\D/g, '') }); setErr('') }} inputMode="numeric" /></div>
           <div className="field"><label htmlFor="eo">Hold until (if no advance)</label><DateInput id="eo" value={f.holdUntil} onChange={set('holdUntil')} /></div>
         </div>
-        <AddOnFields name="DJ" id="edit-dj" placeholder="15000" value={dj} onChange={(d) => { setDj(d); setErr('') }} />
-        <AddOnFields name="Decoration" id="edit-deco" placeholder="20000" value={deco} onChange={(d) => { setDeco(d); setErr('') }} />
-        <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={amountOf(f.amount) + addOnTotal(dj) + addOnTotal(deco)} />
+        <PriceFields id="edit" price={price} onChange={(p) => { setPrice(p); setErr('') }} guests={f.guests} oldAmount={oldAmount} />
+        <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={money.total} />
         <NotesField id="en" label="Customer Notes" hint="The customer will see this on WhatsApp." placeholder="Ye wala text customer ke pass whatsapp mei jayega." value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} />
         <NotesField id="epn" label="Internal/Private notes" hint="Only staff can see this. It is not sent to the customer." placeholder="Is field mei jo content likhenge wo private rahega." value={f.privateNotes} onChange={(v) => { setF({ ...f, privateNotes: v }); setErr('') }} />
         <div className="field"><label htmlFor="er">Reason for this edit (everyone can see it)</label><textarea id="er" className="input" value={f.reason} onChange={set('reason')} placeholder="Customer moved the event to the next day" /></div>
@@ -669,7 +711,7 @@ function SlotDialog({ hall, date, slot, guests, onClose, onView, onNew }: {
             <b>{b.customer}</b>
             <StatusPill state={b.status} />
           </span>
-          <span className="muted">{b.event} · {b.guests} guests · {b.total ? fmtMoney(b.total) : 'amount not entered'}{b.dj ? ' · DJ' : ''}{b.deco ? ' · Decoration' : ''}</span>
+          <span className="muted">{b.event} · {b.guests} guests · Total: {totalText(b)}{b.dj ? ' · DJ' : ''}{b.deco ? ' · Decoration' : ''}</span>
           <span className="muted">Created by {b.createdBy}{b.createdAt ? ` · ${fmtStamp(b.createdAt)}` : ''}</span>
         </button>
       ))}

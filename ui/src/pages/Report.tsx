@@ -132,8 +132,8 @@ export function Report() {
       .filter((b) => !f.edited || (f.edited === 'yes' ? b.edits.length > 0 : b.edits.length === 0))
       .filter((b) => !f.payment || (f.payment === 'none' ? b.payments.length === 0 : f.payment === 'many' ? b.payments.length > 1 : b.payments.some((p) => p.by === f.payment)))
       .filter((b) => !f.payMode || b.payments.some((p) => (p.mode || 'none') === f.payMode))
-      .filter((b) => !f.dj || (f.dj === 'yes') === b.dj)
-      .filter((b) => !f.deco || (f.deco === 'yes') === b.deco)
+      .filter((b) => !f.dj || f.dj === (b.dj || 'no'))
+      .filter((b) => !f.deco || f.deco === (b.deco || 'no'))
       .filter((b) => matches(b, f.search))
       .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start) || a.hallName.localeCompare(b.hallName))
   }, [bookings, allBookings, searching, f])
@@ -253,8 +253,8 @@ export function Report() {
           {select('status', 'Status', [['confirmed', 'Confirmed'], ['tentative', 'Tentative']])}
           {select('event', 'Event type', events.map((e) => [e, e]))}
           {select('createdBy', 'Created by', people.map((p) => [p, p]))}
-          {select('dj', 'DJ', [['yes', 'DJ: Yes'], ['no', 'DJ: No']])}
-          {select('deco', 'Decoration', [['yes', 'Decoration: Yes'], ['no', 'Decoration: No']])}
+          {select('dj', 'DJ', [['Complementary', 'Complementary'], ['Separate', 'Separate'], ['no', 'No DJ']])}
+          {select('deco', 'Decoration', [['Complementary', 'Complementary'], ['Separate', 'Separate'], ['no', 'No decoration']])}
           {select('payment', 'Advance', [['none', 'No advance yet'], ['many', 'More than 1 payment'], ...receivers.map((r): [string, string] => [r, `Received by ${r}`])])}
           {select('payMode', 'Payment mode', [...PAY_MODES.map((m): [string, string] => [m, m]), ['none', 'Mode not recorded']])}
           {select('edited', 'Edited', [['yes', 'Edited'], ['no', 'Not edited']])}
@@ -305,7 +305,7 @@ export function Report() {
                     <td data-label="Hall">{b.hallName}</td>
                     <td data-label="Customer">{b.customer}<div className="sub">{b.event}{b.guests ? ` · ${b.guests} guests` : ''}</div></td>
                     <td data-label="Status"><StatusPill state={b.status} /></td>
-                    {showMoney && <><td data-label="Total amount">{b.total ? fmtMoney(b.total) : '—'}{b.dj && <div className="sub">incl. DJ {fmtMoney(b.djAmount)}</div>}{b.deco && <div className="sub">incl. decoration {fmtMoney(b.decoAmount)}</div>}{b.pending > 0 && <div className="sub">Pending {fmtMoney(b.pending)}</div>}</td>
+                    {showMoney && <><td data-label="Total amount">{b.undecided ? 'Not Decided' : b.total ? fmtMoney(b.total) : '—'}{b.djAmount > 0 && <div className="sub">{!b.undecided && 'incl. '}DJ {fmtMoney(b.djAmount)}</div>}{b.decoAmount > 0 && <div className="sub">{!b.undecided && 'incl. '}decoration {fmtMoney(b.decoAmount)}</div>}{b.pending > 0 && <div className="sub">Pending {fmtMoney(b.pending)}</div>}</td>
                     <td data-label="Advance">{b.advance ? fmtMoney(b.advance) : '—'}{b.payments.length > 1 && <div className="sub">{b.payments.length} payments</div>}</td></>}
                     <td data-label="Created by">{b.createdBy}{b.createdAt && <div className="sub">{fmtStamp(b.createdAt)}</div>}</td>
                     <td data-label="Last edit" className="wide">{last ? (<>{last.by}<div className="sub">{fmtStamp(last.at)} · {last.reason}</div>{b.edits.length > 1 && <div className="sub">{b.edits.length} edits</div>}</>) : '—'}</td>

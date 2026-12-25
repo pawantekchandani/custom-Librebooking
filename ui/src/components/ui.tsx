@@ -74,7 +74,7 @@ export function Modal({ title, subtitle, onClose, children, footer }: {
   )
 }
 
-/** A date box that always shows MM/DD/YY. A plain date input shows the format of the device. */
+/** A date box that always shows DD MMM YY. A plain date input shows the format of the device. */
 export function DateInput({ value, className = '', style, ...rest }: Omit<ComponentProps<'input'>, 'type' | 'value'> & { value: string }) {
   const openPicker = (el: HTMLInputElement) => {
     try { el.showPicker() } catch { /* an old browser opens it by itself */ }
@@ -91,7 +91,7 @@ export function DateInput({ value, className = '', style, ...rest }: Omit<Compon
           if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') openPicker(e.currentTarget)
         }}
       />
-      <span className={`input date-text${value ? '' : ' muted'}`} style={style} aria-hidden="true">{value ? fmtShort(value) : 'MM/DD/YY'}</span>
+      <span className={`input date-text${value ? '' : ' muted'}`} style={style} aria-hidden="true">{value ? fmtShort(value) : 'DD MMM YY'}</span>
     </div>
   )
 }

@@ -19,6 +19,7 @@ class BaithakSheet
         'Booking ID', 'Status', 'Event date', 'Time', 'Hall', 'Customer', 'Mobile', 'Other mobiles', 'Event type', 'Guests',
         'Hall amount', 'DJ amount', 'Decoration amount', 'Total amount', 'Advance', 'Pending', 'Payment details', 'Hold until',
         'Customer Notes', 'Internal/Private notes', 'Created by', 'Created on', 'Last edit by', 'Last edit on', 'Last edit reason', 'Edits', 'Files',
+        'Pricing mode', 'Per plate cost',
     ];
     /** Columns (from 0) that hold a date, and a date with a time. */
     private const DATES = [2, 17];
@@ -199,15 +200,19 @@ class BaithakSheet
         $dj = $addOn('DJ');
         $decoration = $addOn('Decoration');
         $total = $amount + $dj + $decoration;
+        $undecided = ($f['Pricing mode'] ?? '') === 'Ala Carte';
+        $shown = static fn(string $key, int $price): int|string => ($f[$key] ?? '') === 'Complementary' ? 'Complementary' : $price;
         $row = [
             $ref, $advance > 0 ? 'Confirmed' : 'Tentative', self::Serial($start->format('Y-m-d')),
             $start->format('g:i A') . ' to ' . $end->format('g:i A'), $r['hall'], ($f['Customer'] ?? '') ?: $r['title'],
             $f['Phone'] ?? '', $f['Other phones'] ?? '', $f['Event'] ?? '', (int)($f['Guests'] ?? 0),
-            $amount, $dj, $decoration, $total, $advance, $advance > 0 ? max($total - $advance, 0) : 0,
+            $undecided ? 'Not Decided' : $amount, $shown('DJ', $dj), $shown('Decoration', $decoration), $undecided ? 'Not Decided' : $total,
+            $advance, $advance > 0 ? ($undecided ? 'Not Decided' : max($total - $advance, 0)) : 0,
             implode("\n", $payments), self::Serial($f['Hold until'] ?? ''),
             str_replace(' / ', "\n", $f['Notes'] ?? ''), str_replace(' / ', "\n", $f['Private notes'] ?? ''),
             $createdBy ?: trim($r['fname'] . ' ' . $r['lname']), self::Serial($createdOn),
             $editBy, self::Serial($editOn), $reason, count($editLines), BaithakDrive::Link($ref),
+            $f['Pricing mode'] ?? '', (int)($f['Per plate cost'] ?? 0) ?: '',
         ];
         // Google refuses a cell above 50,000 characters.
         return array_map(static fn($v) => is_string($v) ? mb_substr($v, 0, 49000) : $v, $row);
@@ -221,7 +226,7 @@ class BaithakSheet
     private static function Day(string $date): string
     {
         $d = DateTime::createFromFormat('!Y-m-d', $date);
-        return $d ? $d->format('m/d/y') : $date;
+        return $d ? $d->format('d M y') : $date;
     }
 
     /** "2026-12-25" or "2026-12-25 14:30" as the number that a sheet shows as a date, so that dates sort correctly. */
@@ -240,7 +245,7 @@ class BaithakSheet
         return $i < 26 ? chr(65 + $i) : self::Column(intdiv($i, 26) - 1) . chr(65 + $i % 26);
     }
 
-    /** @return array[] the requests that show the date columns as MM/DD/YY, for every row below the heading */
+    /** @return array[] the requests that show the date columns as DD MMM YY, for every row below the heading */
     private static function DateFormats(int $id): array
     {
         $requests = [];
@@ -250,10 +255,10 @@ class BaithakSheet
             'fields' => 'userEnteredFormat.numberFormat',
         ]];
         foreach (self::DATES as $c) {
-            $requests[] = $format($c, 'DATE', 'mm/dd/yy');
+            $requests[] = $format($c, 'DATE', 'dd mmm yy');
         }
         foreach (self::STAMPS as $c) {
-            $requests[] = $format($c, 'DATE_TIME', 'mm/dd/yy, h:mm am/pm');
+            $requests[] = $format($c, 'DATE_TIME', 'dd mmm yy, h:mm am/pm');
         }
         return $requests;
     }

@@ -148,12 +148,16 @@ class BaithakWhatsApp
             'event' => $f['Event'] ?? '',
             'guests' => $f['Guests'] ?? '',
             'hall' => $row['hall'],
-            'date' => $start->format('D, m/d/y'),
+            'date' => $start->format('D, d M y'),
             'time' => $start->format('g:i A') . ' to ' . $end->format('g:i A'),
             'status' => $advance > 0 ? 'Confirmed' : 'Tentative',
             'amount' => $amount,
             'dj' => $dj,
             'decoration' => $decoration,
+            'complementary' => array_filter(['DJ', 'Decoration'], static fn(string $k): bool => ($f[$k] ?? '') === 'Complementary'),
+            'pricing' => $f['Pricing mode'] ?? '', // empty on bookings made before pricing modes
+            'plate' => (int)($f['Per plate cost'] ?? 0),
+            'undecided' => ($f['Pricing mode'] ?? '') === 'Ala Carte',
             'total' => $amount + $dj + $decoration,
             'payments' => $payments,
             'advance' => $advance,
@@ -343,7 +347,7 @@ class BaithakWhatsApp
     {
         $values = [
             mb_substr($b['customer'], 0, 60), $b['status'], $b['hall'], $b['date'], $b['time'], $b['guests'],
-            self::Money($b['total']), self::AdvanceText($b),
+            $b['undecided'] ? 'Not Decided' : self::Money($b['total']), self::AdvanceText($b),
         ];
         return array_map(static fn($v) => trim(preg_replace('/\s+/u', ' ', (string)$v)), $values);
     }
@@ -368,7 +372,7 @@ class BaithakWhatsApp
     private static function Day(string $date): string
     {
         $d = DateTime::createFromFormat('!Y-m-d', $date);
-        return $d ? $d->format('m/d/y') : $date;
+        return $d ? $d->format('d M y') : $date;
     }
 
     /** 125000 becomes 1,25,000. */
@@ -426,13 +430,21 @@ class BaithakWhatsApp
         $details = $row('Status', '<b>' . $b['status'] . '</b>') . $row('Customer', $h($b['customer'])) . $row('Mobile', $h(implode(', ', $b['phones'])))
             . $row('Event', $h($b['event'])) . $row('Hall', $h($b['hall'])) . $row('Date', $b['date']) . $row('Time', $b['time'])
             . $row('Guests', $h($b['guests']));
-        $money = '';
-        if ($b['dj'] || $b['decoration']) {
+        $money = $b['pricing'] === '' ? '' : $row('Pricing mode', $h($b['pricing']));
+        $money .= $b['plate'] > 0 ? $row('Per plate cost', $rs($b['plate'])) : '';
+        if ($b['plate'] > 0) {
+            $money .= $row('Booking amount', $h($b['guests']) . ' guests × ' . $rs($b['plate']) . ' = ' . $rs($b['amount']));
+        } elseif (($b['dj'] || $b['decoration']) && !$b['undecided']) {
             $money .= $row('Booking amount', $rs($b['amount']));
+        }
+        if ($b['dj'] || $b['decoration']) {
             $money .= $b['dj'] ? $row('DJ', $rs($b['dj'])) : '';
             $money .= $b['decoration'] ? $row('Decoration', $rs($b['decoration'])) : '';
         }
-        $money .= $row('Total amount', '<b>' . $rs($b['total']) . '</b>');
+        foreach ($b['complementary'] as $name) {
+            $money .= $row($name, 'Complementary');
+        }
+        $money .= $row('Total amount', '<b>' . ($b['undecided'] ? 'Not Decided' : $rs($b['total'])) . '</b>');
         $money .= $row('Advance paid', $b['advance'] > 0 ? '<b>' . $rs($b['advance']) . '</b>' : 'None yet');
 
         $payments = '';

@@ -26,8 +26,9 @@ const longWeekday = new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone
 const weekday = new Intl.DateTimeFormat('en-IN', { weekday: 'short', timeZone: 'UTC' })
 
 const at = (date: string) => new Date(`${date}T12:00:00Z`)
-/** Every date on screen is MM/DD/YY: "2026-12-19" → "12/19/26". */
-export const fmtShort = (date: string) => `${date.slice(5, 7)}/${date.slice(8, 10)}/${date.slice(2, 4)}`
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** Every date on screen is DD MMM YY: "2026-12-19" → "19 Dec 26". */
+export const fmtShort = (date: string) => `${date.slice(8, 10)} ${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(2, 4)}`
 export const fmtWeekday = (date: string) => weekday.format(at(date))
 export const fmtMedium = (date: string) => `${fmtWeekday(date)}, ${fmtShort(date)}`
 export const fmtLong = (date: string) => `${longWeekday.format(at(date))}, ${fmtShort(date)}`
@@ -43,16 +44,16 @@ export function fmtMoney(n: number): string {
   return `₹${n.toLocaleString('en-IN')}`
 }
 
-/** "YYYY-MM-DD HH:MM" → "12/19/26, 2:05 pm". */
+/** "YYYY-MM-DD HH:MM" → "19 Dec 26, 2:05 pm". */
 export function fmtStamp(stamp: string): string {
   const [d, t] = stamp.split(' ')
   if (!d) return ''
   return t ? `${fmtShort(d)}, ${fmtTime(t)}` : fmtShort(d)
 }
 
-const instant = new Intl.DateTimeFormat('en-US', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+const instant = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: TZ }) // "2026-12-19 19:44"
 
-/** An ISO time (UTC) shown in India time, e.g. "12/19/26, 7:44 pm". */
+/** An ISO time (UTC) shown in India time, e.g. "19 Dec 26, 7:44 pm". */
 export function fmtInstant(iso: string): string {
-  return instant.format(new Date(iso)).replace(/\s?(AM|PM)$/, (m) => ' ' + m.trim().toLowerCase())
+  return fmtStamp(instant.format(new Date(iso)))
 }

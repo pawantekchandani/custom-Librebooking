@@ -139,9 +139,10 @@ textarea.input { height: 90px; padding: 12px 14px; resize: vertical; }
 /* The hint text goes away as soon as the user clicks into the box. */
 textarea.input:focus::placeholder { color: transparent; }
 .input:focus { border-color: var(--gold-500); box-shadow: 0 0 0 3px var(--gold-100); }
-/* The browser's own date text is hidden. .date-text shows the date as MM/DD/YY on top of it. */
-.date-input { position: relative; width: 100%; }
-.date-input input { color: transparent; cursor: pointer; }
+/* The browser's own date text is hidden. .date-text shows the date as DD MMM YY on top of it. */
+.date-input { position: relative; width: 100%; min-width: 0; }
+/* Without appearance: none, an iPhone makes the box wider than its card. */
+.date-input input { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; margin: 0; color: transparent; cursor: pointer; }
 .date-input input::-webkit-datetime-edit, .date-input input::-webkit-date-and-time-value { opacity: 0; }
 .date-input .date-text { position: absolute; inset: 0; display: flex; align-items: center; border-color: transparent; background: none; pointer-events: none; white-space: nowrap; }
 .error-text { color: var(--danger-fg); font-size: 15px; }
@@ -392,6 +393,7 @@ pre.code.secret { font-size: 15px; background: var(--gold-100); }
 .big-alert p { margin: 0; }
 .btn.danger-solid { background: #c0392b; border-color: #c0392b; color: #fff; }
 
-/* DJ needed? Yes / No */
-.radio { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; margin-right: 18px; cursor: pointer; }
-.radio input { width: 18px; height: 18px; accent-color: var(--gold, #b8862b); }
+/* The calculated total. It is not an input. */
+.total-box { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; padding: 12px 14px; border-radius: 10px; background: var(--cream-200); }
+.total-box output { font-size: 22px; font-weight: 600; }
+.total-box .muted { flex: 1 1 100%; font-size: 15px; }
