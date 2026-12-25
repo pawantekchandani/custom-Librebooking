@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { getStaff, getStaffNumbers, saveStaffNumbers, getSlackMembers, type StaffNumber, saveHall, setRole, type Hall, type Role, type StaffUser } from '../api'
 import { useSession } from '../auth'
-import { HOLD_DAYS } from '../components/BookingDialogs'
 import { Modal, StatusPill, useToast } from '../components/ui'
 import { useData } from '../data'
 import { fmtTime } from '../dates'
@@ -101,8 +100,8 @@ export function SettingsSlots() {
     <>
       <div className="page-head">
         <div>
-          <h1>Slots and holds</h1>
-          <p>The time slots every hall is booked in, and how long a tentative booking is held.</p>
+          <h1>Slots</h1>
+          <p>The time slots every hall is booked in.</p>
         </div>
         <a className="btn" href={`${LB_ADMIN}/manage_schedules.php`} target="_blank" rel="noreferrer">Change slots ↗</a>
       </div>
@@ -114,11 +113,6 @@ export function SettingsSlots() {
             <div className="muted">Every day, all halls</div>
           </div>
         ))}
-        <div className="card">
-          <div className="big-name">Tentative hold</div>
-          <div style={{ fontSize: 34, fontWeight: 600, marginTop: 6 }}>{HOLD_DAYS} days</div>
-          <div className="muted">Default "hold until" date on a new booking. Staff can shorten it.</div>
-        </div>
         <div className="card">
           <div className="big-name">Approval</div>
           <div style={{ fontSize: 22, fontWeight: 500, marginTop: 10 }}>Front desk bookings start as tentative. Managers confirm them.</div>
@@ -133,7 +127,7 @@ export function SettingsSlots() {
 
 const ROLE_TEXT: Record<Role, string> = {
   staff: 'Can book. Bookings start as tentative.',
-  manager: 'Records payments. Sees the booking report without money totals. Cannot cancel or release bookings.',
+  manager: 'Records payments. Sees the booking report without money totals. Cannot cancel bookings.',
   supervisor: 'Edits bookings (each edit needs a reason) and records payments. Cannot cancel, see the dashboard or money totals, or change settings.',
   admin: 'Everything, plus halls, slots and staff.',
 }

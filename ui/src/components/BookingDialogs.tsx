@@ -2,14 +2,13 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useState, 
 import { DEFAULT_DECO, FILE_TYPES, MAX_PHONES, NO_DJ, PAY_MODES, addPayments, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, sendWhatsApp, uploadFile, type AddOnMode, type Booking, type BookingFile, type Hall, type PayMode, type Payment, type PricingMode, type Slot } from '../api'
 import { canApprove, canEdit, useSession } from '../auth'
 import { useData } from '../data'
-import { addDays, fmtLong, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
-import { BigAlert, DateInput, Modal, StatusPill, holdState, multiLabel, useToast } from './ui'
+import { fmtLong, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
+import { BigAlert, DateInput, Modal, StatusPill, multiLabel, useToast } from './ui'
 
 export const EVENT_TYPES = [
   'Wedding Reception', 'Engagement', 'Sangeet', 'Mehendi', 'Birthday Party', 'Anniversary',
   'Corporate Lunch', 'Kitty Party', 'Baby Shower', 'Retirement Party', 'Other',
 ]
-export const HOLD_DAYS = 3
 
 type Open =
   | { kind: 'new'; hall: Hall; date: string; slot: Slot; guests?: number }
@@ -351,9 +350,8 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
   const toast = useToast()
   // Bookings already in this slot when the form opened (the list refreshes after saving).
   const [others] = useState(() => findAll(hall.id, date, slot))
-  const defaultHold = [addDays(today(), HOLD_DAYS), date].sort()[0]
   const [f, setF] = useState({
-    customer: '', guests: initialGuests ? String(initialGuests) : '', event: EVENT_TYPES[0], holdUntil: defaultHold, notes: '', privateNotes: '',
+    customer: '', guests: initialGuests ? String(initialGuests) : '', event: EVENT_TYPES[0], notes: '', privateNotes: '',
   })
   const [phones, setPhones] = useState([''])
   const [rows, setRows] = useState<PayRow[]>([emptyRow(session.name)])
@@ -388,7 +386,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     try {
       const { referenceNumber } = await createBooking({
         hallId: hall.id, date, slot, customer: f.customer.trim(), phone: numbers[0], otherPhones: numbers.slice(1),
-        guests, event: f.event, ...money.fields, payments, holdUntil: f.holdUntil, notes: f.notes.trim(), privateNotes: f.privateNotes.trim(),
+        guests, event: f.event, ...money.fields, payments, notes: f.notes.trim(), privateNotes: f.privateNotes.trim(),
       }, session, files.length > 0)
       const failed = referenceNumber ? await uploadAll(referenceNumber, files) : files.map((x) => x.name)
       if (failed.length) window.alert(`The booking is saved, but these files did not upload: ${failed.join(', ')}. Open the booking and add them again.`)
@@ -410,7 +408,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
         footer={<button className="btn primary" onClick={onClose}>OK, understood</button>}>
         <BigAlert title={`${multiLabel(n).toUpperCase()}: ${n} bookings in this slot`}>
           <p>{saved === 'confirmed'
-            ? `Your booking for ${f.customer.trim()} is confirmed. Tell the other ${others.length === 1 ? 'customer' : 'customers'} below that the slot is gone. The admin must release ${others.length === 1 ? 'that hold' : 'those holds'}.`
+            ? `Your booking for ${f.customer.trim()} is confirmed. Tell the other ${others.length === 1 ? 'customer' : 'customers'} below that the slot is gone.`
             : `Your booking for ${f.customer.trim()} is saved as tentative. The first customer to pay the advance gets the slot. Tell every customer below that the slot is not final.`}</p>
           <ul>{othersList.map((t) => <li key={t}>{t}</li>)}<li><b>{f.customer.trim()} (new)</b></li></ul>
         </BigAlert>
@@ -443,14 +441,13 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
           <PhoneFields id="p" phones={phones} setPhones={(p) => { setPhones(p); setErr(''); setAskDouble(false) }} />
           <div className="field"><label htmlFor="g">Guests (max {hall.capacity})</label><input id="g" className="input" value={f.guests} onChange={set('guests')} inputMode="numeric" placeholder="150" /></div>
           <div className="field"><label htmlFor="e">Event</label><select id="e" className="input" value={f.event} onChange={set('event')}>{EVENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div>
-          <div className="field"><label htmlFor="h">Hold until (if no advance)</label><DateInput id="h" value={f.holdUntil} min={today()} max={date} onChange={set('holdUntil')} /></div>
         </div>
         <PriceFields id="new" price={price} onChange={(p) => { setPrice(p); setErr(''); setAskDouble(false) }} guests={f.guests} />
         <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={money.total} />
         <NotesField id="n" label="Customer Notes" hint="The customer will see this on WhatsApp." placeholder="Ye wala text customer ke pass whatsapp mei jayega." value={f.notes} onChange={(v) => { setF({ ...f, notes: v }); setErr('') }} />
         <NotesField id="pn" label="Internal/Private notes" hint="Only staff can see this. It is not sent to the customer." placeholder="Is field mei jo content likhenge wo private rahega." value={f.privateNotes} onChange={(v) => { setF({ ...f, privateNotes: v }); setErr('') }} />
         <FilePicker files={files} setFiles={setFiles} onError={setErr} />
-        <p className="muted">No advance: the booking is tentative. With an advance: it is confirmed.</p>
+        <p className="muted">No advance: the booking stays tentative until the customer pays. With an advance: it is confirmed.</p>
         {err && <p className="error-text" role="alert">{err}</p>}
         {askDouble && (
           <BigAlert title={`Are you sure? The slot will be ${multiLabel(others.length + 1).toUpperCase()}.`}>
@@ -472,10 +469,9 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [pay, setPay] = useState<PayRow[]>([emptyRow(session.name)])
-  const hold = holdState(b)
   const approver = canApprove(session.role)
   const own = b.bookedById === session.userId
-  // Only the admin cancels a confirmed booking or releases a tentative one.
+  // Only the admin cancels a confirmed booking. A tentative one stays forever as an enquiry; the admin deletes only wrong entries.
   const mayDelete = session.role === 'admin'
   const mayPay = approver || own
   const mayEdit = canEdit(session.role)
@@ -495,7 +491,7 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
       if (payment) await addPayments(b, payment)
       else await deleteBooking(b.ref)
       await refresh()
-      toast(payment ? (b.status === 'tentative' ? 'Advance recorded. Booking confirmed.' : 'Payment added.') : b.status === 'tentative' ? 'Tentative booking released.' : 'Booking cancelled.')
+      toast(payment ? (b.status === 'tentative' ? 'Advance recorded. Booking confirmed.' : 'Payment added.') : b.status === 'tentative' ? 'Wrong entry deleted.' : 'Booking cancelled.')
       onClose()
     } catch (e) {
       setErr((e as Error).message)
@@ -511,13 +507,13 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
       </>
     ) : mode === 'delete' ? (
       <>
-        <span className="muted" style={{ marginRight: 'auto', alignSelf: 'center' }}>This frees the slot for other customers.</span>
+        <span className="muted" style={{ marginRight: 'auto', alignSelf: 'center' }}>{b.status === 'tentative' ? 'Only for a wrong entry. A real enquiry stays tentative.' : 'This frees the slot for other customers.'}</span>
         <button className="btn" onClick={() => setMode('view')}>Keep it</button>
-        <button className="btn danger" onClick={() => run('delete')} disabled={busy}>{busy ? 'Working…' : b.status === 'tentative' ? 'Yes, release' : 'Yes, cancel'}</button>
+        <button className="btn danger" onClick={() => run('delete')} disabled={busy}>{busy ? 'Working…' : b.status === 'tentative' ? 'Yes, delete' : 'Yes, cancel'}</button>
       </>
     ) : (
       <>
-        {mayDelete && <button className="btn danger" onClick={() => setMode('delete')} style={{ marginRight: 'auto' }}>{b.status === 'tentative' ? 'Release hold' : 'Cancel booking'}</button>}
+        {mayDelete && <button className="btn danger" onClick={() => setMode('delete')} style={{ marginRight: 'auto' }}>{b.status === 'tentative' ? 'Delete wrong entry' : 'Cancel booking'}</button>}
         {mayEdit && <button className="btn" onClick={() => onEdit(b)}>Edit</button>}
         {mayPay && <button className="btn primary" onClick={() => setMode('pay')}>{b.status === 'tentative' ? 'Record payment' : 'Add payment'}</button>}
         {!mayPay && !mayEdit && <button className="btn" onClick={onClose}>Close</button>}
@@ -528,9 +524,6 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
     <Modal title={b.title} subtitle={`${b.hallName} · ${fmtMedium(b.date)} · ${fmtTime(b.start)} – ${fmtTime(b.end)}`} onClose={onClose} footer={footer}>
       <div className="toolbar">
         <StatusPill state={b.status} />
-        {hold === 'today' && <span className="pill danger">Hold ends today</span>}
-        {hold === 'expired' && <span className="pill danger">Hold expired</span>}
-        {hold === 'ok' && <span className="pill tentative">Hold till {fmtMedium(b.holdUntil)}</span>}
       </div>
       <dl className="kv">
         <dt>Customer</dt><dd>{b.customer}</dd>
@@ -593,7 +586,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
   const toast = useToast()
   const [f, setF] = useState({
     hallId: b.hallId, date: b.date, start: b.start, customer: b.customer, guests: String(b.guests || ''),
-    event: b.event, holdUntil: b.holdUntil, notes: b.notes, privateNotes: b.privateNotes, reason: '',
+    event: b.event, notes: b.notes, privateNotes: b.privateNotes, reason: '',
   })
   const [phones, setPhones] = useState([b.phone, ...b.otherPhones])
   const [rows, setRows] = useState<PayRow[]>(b.payments.length ? rowsOf(b.payments) : [emptyRow(session.name)])
@@ -630,7 +623,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
       await editBooking(
         b,
         { hallId: hall.id, date: f.date, start: slot.start, end: slot.end },
-        { ...detailsOf(b), customer: f.customer.trim(), phone: numbers[0], otherPhones: numbers.slice(1), guests, event: f.event, ...money.fields, payments, holdUntil: f.holdUntil, notes: f.notes.trim(), privateNotes: f.privateNotes.trim() },
+        { ...detailsOf(b), customer: f.customer.trim(), phone: numbers[0], otherPhones: numbers.slice(1), guests, event: f.event, ...money.fields, payments, notes: f.notes.trim(), privateNotes: f.privateNotes.trim() },
         session.name,
         f.reason.trim(),
       )
@@ -664,7 +657,6 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
           <div className="field"><label htmlFor="ec">Customer name</label><input id="ec" className="input" value={f.customer} onChange={set('customer')} /></div>
           <PhoneFields id="ep" phones={phones} setPhones={(p) => { setPhones(p); setErr('') }} />
           <div className="field"><label htmlFor="eg">Guests{hall ? ` (max ${hall.capacity})` : ''}</label><input id="eg" className="input" value={f.guests} onChange={set('guests')} inputMode="numeric" /></div>
-          <div className="field"><label htmlFor="eo">Hold until (if no advance)</label><DateInput id="eo" value={f.holdUntil} onChange={set('holdUntil')} /></div>
         </div>
         <PriceFields id="edit" price={price} onChange={(p) => { setPrice(p); setErr('') }} guests={f.guests} oldAmount={oldAmount} />
         <PaymentRows rows={rows} setRows={(r) => { setRows(r); setErr('') }} by={session.name} amount={money.total} />
@@ -702,7 +694,7 @@ function SlotDialog({ hall, date, slot, guests, onClose, onView, onNew }: {
     >
       <p className="muted">
         {confirmed
-          ? 'This slot is confirmed. Release the other holds below, if any.'
+          ? 'This slot is confirmed. Other bookings below, if any, stay tentative.'
           : `${list.length} tentative ${list.length === 1 ? 'booking' : 'bookings'}. The first customer to pay the advance gets the slot.`}
       </p>
       {list.map((b) => (

@@ -1,8 +1,8 @@
 import type { Booking, Hall, Slot } from '../api'
 import { useBookingDialogs } from '../components/BookingDialogs'
-import { holdState, multiLabel, type CellState } from '../components/ui'
+import { multiLabel, type CellState } from '../components/ui'
 import { useData } from '../data'
-import { fmtMedium, fmtTime, today } from '../dates'
+import { fmtTime, today } from '../dates'
 
 export interface Cell {
   state: CellState
@@ -36,7 +36,6 @@ export function SlotTile({ hall, date, slot, guests }: { hall: Hall; date: strin
   const cell = useCell()(hall, date, slot)
   const open = useOpenCell()
   const b = cell.booking
-  const hold = b ? holdState(b) : 'none'
   return (
     <button className={`tile ${cell.state}`} onClick={() => open(cell, hall, date, slot, guests)} disabled={cell.state === 'closed'}>
       <span className="t-top">{slot.label} · {fmtTime(slot.start)} – {fmtTime(slot.end)}</span>
@@ -46,10 +45,7 @@ export function SlotTile({ hall, date, slot, guests }: { hall: Hall; date: strin
           <span className="t-main">{cell.state === 'tentative' && cell.count > 1 ? `${cell.count} tentative bookings` : b.event || b.title}</span>
           <span className="t-sub">
             {cell.state === 'tentative' && cell.count > 1 ? `First: ${b.customer}` : `${b.customer} · ${b.guests} guests`}
-            {cell.state === 'confirmed' && cell.count > 1 && ` · ${cell.count - 1} old ${cell.count === 2 ? 'hold' : 'holds'} to release`}
-            {hold === 'today' && ' · hold ends today'}
-            {hold === 'expired' && ' · hold expired'}
-            {hold === 'ok' && ` · hold till ${fmtMedium(b.holdUntil)}`}
+            {cell.state === 'confirmed' && cell.count > 1 && ` · ${cell.count - 1} tentative`}
           </span>
         </>
       ) : (

@@ -27,7 +27,7 @@ export function Login() {
         <img src="/logo-light.png" alt="Baithak Restaurant and Banquets" />
         <div>
           <h1>Every celebration,<br /><em>one clear calendar.</em></h1>
-          <p>See which hall is free, on hold or confirmed while the customer is still with you.</p>
+          <p>See which hall is free, tentative or confirmed while the customer is still with you.</p>
         </div>
         <div className="halls">
           <span>Baithak</span><span>Silver</span><span>Diamond</span><span>Cuba</span><span>Outdoor</span>

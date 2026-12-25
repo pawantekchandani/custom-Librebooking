@@ -43,7 +43,7 @@ export function useSession(): Session {
   return session
 }
 
-/** Can record payments on any booking, and release or cancel any booking. */
+/** Can record payments on any booking. */
 export const canApprove = (role: Role) => role === 'manager' || role === 'admin' || role === 'supervisor'
 /** Can edit any booking (with a reason that is logged). */
 export const canEdit = (role: Role) => role === 'supervisor' || role === 'admin'

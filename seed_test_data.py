@@ -112,8 +112,6 @@ def make_booking(hall_id, cap, day, d, s, e, confirmed):
     amount = advance if confirmed and random.random() < 0.15 else max(advance + 25000, random.choice(range(50000, 800001, 5000)))
     lines.append(f"Amount: {amount}")
     lines.append(f"Advance: {advance}")
-    if not confirmed:
-        lines.append(f"Hold until: {min(day, today + timedelta(days=random.randint(0, 3)))}")
     lines.append("Notes: TEST DATA")
     lines.append(f"Created: {created} | {name[creator]}")
     lines += [f"Payment: {p[0]} | {p[1]} | {name[p[2]]}" for p in payments]

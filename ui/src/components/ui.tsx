@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
-import type { Booking, Status } from '../api'
+import type { Status } from '../api'
 import { addDays, fmtLong, fmtShort, today } from '../dates'
 
 export type CellState = Status | 'free' | 'closed'
@@ -111,14 +111,6 @@ export function DatePager({ date, onChange, step = 1, label }: {
       {label !== '' && <h2 style={{ marginLeft: 8 }}>{label ?? fmtLong(date)}</h2>}
     </div>
   )
-}
-
-export function holdState(b: Booking): 'expired' | 'today' | 'ok' | 'none' {
-  if (b.status !== 'tentative' || !b.holdUntil) return 'none'
-  const t = today()
-  if (b.holdUntil < t) return 'expired'
-  if (b.holdUntil === t) return 'today'
-  return 'ok'
 }
 
 // ---------- Toast ----------

@@ -41,7 +41,6 @@ const COLUMNS: Column[] = [
   { id: 'advance', label: 'Advance', type: 'number', get: (b) => b.advance, on: true, width: 12 },
   { id: 'pending', label: 'Pending', type: 'number', get: (b) => (b.undecided && b.status === 'confirmed' ? 'Not Decided' : b.pending), on: true, width: 12 },
   { id: 'payments', label: 'Payment details', type: 'text', get: (b) => b.payments.map((p) => [fmtDay(p.date), fmtMoney(p.amount), p.mode, p.by && `received by ${p.by}`].filter(Boolean).join(', ')).join('; '), on: false, width: 45, long: true },
-  { id: 'holdUntil', label: 'Hold until', type: 'text', get: (b) => (b.holdUntil ? fmtDayTime(b.holdUntil.replace('T', ' ')) : ''), on: false, width: 20 },
   { id: 'createdBy', label: 'Created by', type: 'text', get: (b) => b.createdBy, on: true, width: 20 },
   { id: 'createdAt', label: 'Created on', type: 'text', get: (b) => fmtDayTime(b.createdAt), on: false, width: 22 },
   { id: 'lastEdit', label: 'Last edit', type: 'text', get: (b) => { const e = b.edits[b.edits.length - 1]; return e ? `${e.by}, ${fmtDayTime(e.at)}: ${e.reason}` : '' }, on: true, width: 40, long: true },

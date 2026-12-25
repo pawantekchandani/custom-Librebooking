@@ -277,7 +277,6 @@ export interface Booking {
   payments: Payment[]
   advance: number // total of payments
   pending: number // confirmed bookings only: total not yet received
-  holdUntil: string // YYYY-MM-DD or ''
   notes: string // the customer sees these
   privateNotes: string // staff only, never sent to the customer
   bookedBy: string // LibreBooking owner of the reservation
@@ -316,7 +315,6 @@ export interface BookingDetails {
   deco: AddOnMode | ''
   decoAmount: number
   payments: Payment[]
-  holdUntil: string
   notes: string // the customer sees these
   privateNotes: string // staff only, never sent to the customer
   createdBy: string
@@ -372,7 +370,6 @@ export function buildDescription(d: BookingDetails): string {
   lines.push(addOnLine('DJ', d.dj, d.djAmount))
   lines.push(addOnLine('Decoration', d.deco, d.decoAmount))
   lines.push(`Advance: ${total}`)
-  if (d.holdUntil) lines.push(`Hold until: ${d.holdUntil}`)
   if (d.notes.trim()) lines.push(`Notes: ${oneLine(d.notes)}`)
   // The server relies on this exact key to keep private notes away from the customer.
   if (d.privateNotes.trim()) lines.push(`Private notes: ${oneLine(d.privateNotes)}`)
@@ -435,7 +432,6 @@ function toBooking(r: RawReservation): Booking {
     payments,
     advance,
     pending: advance > 0 ? Math.max(total - advance, 0) : 0,
-    holdUntil: d['Hold until'] ?? '',
     notes: d['Notes'] ?? '',
     privateNotes: d['Private notes'] ?? '',
     bookedBy,
@@ -473,7 +469,6 @@ export interface NewBooking {
   deco: AddOnMode | ''
   decoAmount: number
   payments: Payment[]
-  holdUntil: string
   notes: string // the customer sees these
   privateNotes: string // staff only, never sent to the customer
 }
@@ -627,7 +622,7 @@ export async function saveBooking(b: Booking, place: Placement, details: Booking
 const placementOf = (b: Booking): Placement => ({ hallId: b.hallId, date: b.date, start: b.start, end: b.end })
 export const detailsOf = (b: Booking): BookingDetails => ({
   customer: b.customer, phone: b.phone, otherPhones: b.otherPhones, guests: b.guests, event: b.event, pricing: b.pricing, plate: b.plate, amount: b.amount, dj: b.dj, djAmount: b.djAmount, deco: b.deco, decoAmount: b.decoAmount, payments: b.payments,
-  holdUntil: b.holdUntil, notes: b.notes, privateNotes: b.privateNotes, createdBy: b.createdBy, createdAt: b.createdAt, edits: b.edits,
+  notes: b.notes, privateNotes: b.privateNotes, createdBy: b.createdBy, createdAt: b.createdAt, edits: b.edits,
 })
 
 /** Adds advance payments (one or more parts). Any total above zero makes the booking confirmed. */

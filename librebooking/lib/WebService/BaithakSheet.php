@@ -17,13 +17,13 @@ class BaithakSheet
     private const TAB = 'Bookings';
     private const HEAD = [
         'Booking ID', 'Status', 'Event date', 'Time', 'Hall', 'Customer', 'Mobile', 'Other mobiles', 'Event type', 'Guests',
-        'Hall amount', 'DJ amount', 'Decoration amount', 'Total amount', 'Advance', 'Pending', 'Payment details', 'Hold until',
+        'Hall amount', 'DJ amount', 'Decoration amount', 'Total amount', 'Advance', 'Pending', 'Payment details',
         'Customer Notes', 'Internal/Private notes', 'Created by', 'Created on', 'Last edit by', 'Last edit on', 'Last edit reason', 'Edits', 'Files',
         'Pricing mode', 'Per plate cost',
     ];
     /** Columns (from 0) that hold a date, and a date with a time. */
-    private const DATES = [2, 17];
-    private const STAMPS = [21, 23];
+    private const DATES = [2];
+    private const STAMPS = [20, 22];
 
     private static bool $marked = false;
 
@@ -208,7 +208,7 @@ class BaithakSheet
             $f['Phone'] ?? '', $f['Other phones'] ?? '', $f['Event'] ?? '', (int)($f['Guests'] ?? 0),
             $undecided ? 'Not Decided' : $amount, $shown('DJ', $dj), $shown('Decoration', $decoration), $undecided ? 'Not Decided' : $total,
             $advance, $advance > 0 ? ($undecided ? 'Not Decided' : max($total - $advance, 0)) : 0,
-            implode("\n", $payments), self::Serial($f['Hold until'] ?? ''),
+            implode("\n", $payments),
             str_replace(' / ', "\n", $f['Notes'] ?? ''), str_replace(' / ', "\n", $f['Private notes'] ?? ''),
             $createdBy ?: trim($r['fname'] . ' ' . $r['lname']), self::Serial($createdOn),
             $editBy, self::Serial($editOn), $reason, count($editLines), BaithakDrive::Link($ref),

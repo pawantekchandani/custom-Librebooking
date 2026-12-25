@@ -24,7 +24,6 @@ ENV = dict(
 API = ENV["LB_URL"] + "/Services/index.php"
 TZ = "+0530"
 DAYS = 45
-HOLD_DAYS = 3
 random.seed(42)
 
 HALLS = [
@@ -130,11 +129,8 @@ for d in range(DAYS):
             p_confirm = 0.8 if d < 15 else 0.6 if d < 30 else 0.4
             is_confirmed = random.random() < p_confirm
             advance = random.choice([10000, 25000, 50000]) if is_confirmed else 0  # no advance = tentative
-            hold = min(day, date.today() + timedelta(days=random.randint(0, HOLD_DAYS)))
             lines = [f"Customer: {cust}", f"Phone: {phone}", f"Guests: {guests}", f"Event: {event}",
                      f"Advance: {advance}"]
-            if not is_confirmed:
-                lines.append(f"Hold until: {hold}")
             lines.append("Notes: Synthetic test data")
             res = call("POST", "/Reservations/", {
                 "resourceId": hall_ids[hall],

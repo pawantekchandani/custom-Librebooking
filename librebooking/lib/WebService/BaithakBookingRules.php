@@ -6,10 +6,10 @@
  *
  * Booking details live in the reservation description as "Key: value" lines.
  * "Payment: date | amount | by | mode" and "Edit: time | by | reason" lines repeat.
- * A booking is confirmed once it has an advance payment, and tentative until then.
+ * A booking is confirmed once it has an advance payment, and tentative until then, with no time limit.
  *
  * 1. A slot can have many tentative bookings, but nothing else once one booking in it is confirmed.
- * 2. Only the admin can cancel or release a booking, confirmed or tentative. Supervisors (the Supervisors group)
+ * 2. Only the admin can cancel a booking, confirmed or tentative. Supervisors (the Supervisors group)
  *    are employees: they are in Administrators but cannot cancel either.
  * 3. Every change to a booking needs an "Edit" line with a reason, and only admin and supervisors can edit.
  *    The one change without a reason is adding advance payments, which carry their own date and name.
@@ -25,7 +25,8 @@ class BaithakBookingRules
         $legacyAdvance = 0;
         foreach (preg_split('/\r\n|\r|\n/', (string)$description) as $line) {
             $line = rtrim($line);
-            if ($line === '') {
+            // Older bookings have a "Hold until" line. It means nothing now: a booking stays tentative until an advance comes.
+            if ($line === '' || str_starts_with($line, 'Hold until:')) {
                 continue;
             }
             if (str_starts_with($line, 'Payment:')) {
@@ -223,7 +224,7 @@ class BaithakBookingRules
     public static function CheckDelete(WebServiceUserSession $session, string $ref): ?string
     {
         if (!$session->IsAdmin || self::IsSupervisor($session)) {
-            return 'Only the admin can cancel or release a booking.';
+            return 'Only the admin can cancel a booking.';
         }
         return null;
     }
