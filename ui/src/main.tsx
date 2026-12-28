@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, canManage, isAdmin, useAuth } from './auth'
+import { startAutoUpdate } from './autoUpdate'
 import { BookingDialogsProvider } from './components/BookingDialogs'
 import { Layout } from './components/Layout'
 import { ToastProvider } from './components/ui'
@@ -44,6 +45,8 @@ function AppRoutes() {
     </DataProvider>
   )
 }
+
+startAutoUpdate()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
