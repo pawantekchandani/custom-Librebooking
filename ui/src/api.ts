@@ -592,9 +592,9 @@ export async function createBooking(b: NewBooking, session: Session, filesToFoll
   }, session, filesToFollow ? { 'X-Baithak-Send-Later': '1' } : {})
 }
 
-/** Sends the booking on WhatsApp to the customer and the staff. */
-export async function sendWhatsApp(ref: string): Promise<{ name: string; sent: boolean }[]> {
-  return (await request<{ results: { name: string; sent: boolean }[] }>('POST', `/BaithakWhatsApp/${ref}`)).results
+/** Sends the booking on WhatsApp to the customer and the staff. The server sends the ones with `retry` again by itself. */
+export async function sendWhatsApp(ref: string): Promise<{ name: string; sent: boolean; retry: boolean }[]> {
+  return (await request<{ results: { name: string; sent: boolean; retry: boolean }[] }>('POST', `/BaithakWhatsApp/${ref}`)).results
 }
 
 /** Where and when a booking is. Changing these moves the booking. */

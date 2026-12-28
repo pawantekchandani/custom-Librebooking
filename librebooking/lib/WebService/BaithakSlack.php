@@ -7,29 +7,22 @@
  */
 class BaithakSlack
 {
-    /** Returns one ['name' => ..., 'sent' => bool] for each staff member with a Slack account. */
-    public static function Send(array $settings, array $b, string $template, array $staff): array
+    /** The staff members with a Slack account, for BaithakMessageQueue. */
+    public static function Receivers(array $staff): array
     {
-        $token = $settings['slack_token'] ?? '';
-        $results = [];
-        $pdf = null;
+        $receivers = [];
         foreach ($staff as $person) {
-            $user = $person['slack'] ?? '';
-            if ($token === '' || $user === '') {
-                continue;
-            }
-            $name = $person['name'] . ' (Slack)';
-            try {
-                $pdf ??= BaithakWhatsApp::Pdf($b);
-                self::Dm($token, $user, self::Text($b, $template), $pdf);
-                BaithakWhatsApp::Record($b['ref'], $template, "sent $name");
-                $results[] = ['name' => $name, 'sent' => true];
-            } catch (Throwable $e) {
-                BaithakWhatsApp::Record($b['ref'], $template, "FAILED $name: " . $e->getMessage());
-                $results[] = ['name' => $name, 'sent' => false];
+            if (($person['slack'] ?? '') !== '') {
+                $receivers[] = ['kind' => 'slack', 'to' => $person['slack'], 'name' => $person['name'] . ' (Slack)'];
             }
         }
-        return $results;
+        return $receivers;
+    }
+
+    /** Sends the booking to one Slack account. */
+    public static function Send(string $token, string $user, array $b, string $template, string $pdf): void
+    {
+        self::Dm($token, $user, self::Text($b, $template), $pdf);
     }
 
     /** The people of the workspace, for the list on the staff screen. */
@@ -86,8 +79,9 @@ class BaithakSlack
             CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 30,
         ]);
         $raw = curl_exec($ch);
-        if ($raw === false || curl_getinfo($ch, CURLINFO_RESPONSE_CODE) >= 300) {
-            throw new RuntimeException('Slack did not accept the request.');
+        $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        if ($raw === false || $code >= 300) {
+            throw new RuntimeException('Slack did not accept the request: ' . ($raw === false ? curl_error($ch) : "HTTP $code"));
         }
         return $raw;
     }

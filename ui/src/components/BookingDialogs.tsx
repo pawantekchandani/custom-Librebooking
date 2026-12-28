@@ -323,9 +323,13 @@ function WhatsAppSend({ bookingRef }: { bookingRef: string }) {
     setErr('')
     try {
       const results = await sendWhatsApp(bookingRef)
-      const names = (ok: boolean) => results.filter((r) => r.sent === ok).map((r) => r.name).join(', ')
-      if (names(true)) setDone(`Sent to: ${names(true)}.`)
-      if (names(false)) setErr(`Not sent to: ${names(false)}.`)
+      const names = (list: typeof results) => list.map((r) => r.name).join(', ')
+      const sent = names(results.filter((r) => r.sent))
+      const waiting = names(results.filter((r) => !r.sent && r.retry))
+      const failed = names(results.filter((r) => !r.sent && !r.retry))
+      if (sent) setDone(`Sent to: ${sent}.`)
+      // Sending again by hand would give everyone else a second copy.
+      setErr([waiting && `Not sent yet to: ${waiting}. The server will try again by itself, so do not send again.`, failed && `Not sent to: ${failed}.`].filter(Boolean).join(' '))
     } catch (e) {
       setErr((e as Error).message)
     }

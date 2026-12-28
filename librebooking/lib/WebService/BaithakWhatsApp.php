@@ -15,7 +15,7 @@
  *
  * Staff with a Slack account also get the booking as a Slack DM (BaithakSlack).
  * Settings are in config/baithak_whatsapp.php on the server (never in git). Without that file nothing is sent.
- * A failed message never blocks a booking. Every result is one line in baithak-files/whatsapp.log.
+ * A failed message never blocks a booking. It waits in BaithakMessageQueue and cron sends it again. Every result is one line in baithak-files/whatsapp.log.
  */
 class BaithakWhatsApp
 {
@@ -265,24 +265,39 @@ class BaithakWhatsApp
         self::Deliver($settings, $ref, $template);
     }
 
-    /** WhatsApp first, then Slack. A failure in one does not stop the other. */
+    /** Queues the message for every receiver and sends it, WhatsApp first, then Slack. A failure in one does not stop the others. */
     private static function Deliver(array $settings, string $ref, string $template): array
     {
         $b = self::Load($ref);
+        if ($b === null) {
+            self::Record($ref, $template, 'FAILED Booking not found.');
+            return [['name' => 'WhatsApp', 'sent' => false, 'retry' => false]];
+        }
         $results = [];
-        try {
-            $results = self::Send($settings, $b, $template);
-        } catch (Throwable $e) {
-            self::Record($ref, $template, 'FAILED ' . $e->getMessage());
-            $results[] = ['name' => 'WhatsApp', 'sent' => false];
+        $receivers = self::Receivers($b, $template, $results);
+        if (($settings['slack_token'] ?? '') !== '') {
+            array_push($receivers, ...BaithakSlack::Receivers(self::Staff()));
         }
-        if ($b !== null) {
-            $results = array_merge($results, BaithakSlack::Send($settings, $b, $template, self::Staff()));
-        }
-        return $results;
+        return array_merge($results, self::SendFiles($settings, $b, BaithakMessageQueue::Add($ref, $template, $receivers)));
     }
 
-    /** Sends booking_details now. Returns one ['name' => ..., 'sent' => bool] for each receiver. */
+    /** Sends the queued messages that failed earlier or were never tried. Returns how many it tried. Runs from cron. */
+    public static function RetryFailed(): int
+    {
+        $settings = self::Settings();
+        $count = 0;
+        foreach ($settings === null ? [] : BaithakMessageQueue::Due() as $ref => $files) {
+            $b = self::Load((string)$ref);
+            if ($b === null) {
+                BaithakMessageQueue::Drop($files); // Cancelled in the meantime.
+                continue;
+            }
+            $count += count(self::SendFiles($settings, $b, $files));
+        }
+        return $count;
+    }
+
+    /** Sends booking_details now. Returns one ['name' => ..., 'sent' => bool, 'retry' => bool] for each receiver. */
     public static function SendNow(string $ref): array
     {
         $settings = self::Settings();
@@ -295,14 +310,11 @@ class BaithakWhatsApp
         return self::Deliver($settings, $ref, 'booking_details');
     }
 
-    private static function Send(array $settings, ?array $b, string $template): array
+    /** The WhatsApp receivers. A number that is not valid goes to $results and is not tried again. */
+    private static function Receivers(array $b, string $template, array &$results): array
     {
-        if ($b === null) {
-            throw new RuntimeException('Booking not found.');
-        }
         // Keyed by number, so a number gets only one copy. The customer is first.
         $receivers = [];
-        $results = [];
         $customers = [];
         foreach ($b['phones'] as $i => $number) {
             $customers[] = ['name' => $i === 0 ? 'customer' : 'customer number ' . ($i + 1), 'phone' => $number];
@@ -314,65 +326,98 @@ class BaithakWhatsApp
             }
             $phone = substr(preg_replace('/\D/', '', (string)$number), -10);
             if (preg_match('/^[6-9]\d{9}$/', $phone)) {
-                $receivers[$phone] ??= $name;
+                $receivers[$phone] ??= ['kind' => 'whatsapp', 'to' => $phone, 'name' => $name];
             } else {
                 self::Record($b['ref'], $template, "FAILED $name: No valid mobile number.");
-                $results[] = ['name' => $name, 'sent' => false];
+                $results[] = ['name' => $name, 'sent' => false, 'retry' => false];
             }
         }
-        if (!$receivers) {
-            return $results;
-        }
-        $pdf = tempnam(sys_get_temp_dir(), 'bkpdf');
-        try {
-            file_put_contents($pdf, self::Pdf($b));
-            $media = self::Call($settings, 'media', [
-                'messaging_product' => 'whatsapp',
-                'type' => 'application/pdf',
-                'file' => new CURLFile($pdf, 'application/pdf', 'Baithak-booking.pdf'),
-            ]);
-        } finally {
-            unlink($pdf);
-        }
-        $text = static fn(string $v): array => ['type' => 'text', 'text' => $v === '' ? '-' : $v];
-        $priced = true; // the _v2 templates also have the pricing, decoration and DJ
-        foreach ($receivers as $phone => $name) {
-            $message = static fn(string $name, array $values): string => json_encode([
-                'messaging_product' => 'whatsapp',
-                'to' => '91' . $phone,
-                'type' => 'template',
-                'template' => [
-                    'name' => $name,
-                    'language' => ['code' => 'en'],
-                    'components' => [
-                        ['type' => 'header', 'parameters' => [['type' => 'document', 'document' => ['id' => $media['id'], 'filename' => 'Baithak-booking.pdf']]]],
-                        ['type' => 'body', 'parameters' => array_map($text, $values)],
-                    ],
-                ],
-            ], JSON_THROW_ON_ERROR);
-            // One refused number must not stop the others.
-            try {
-                $sent = null;
-                if ($priced) {
-                    try {
-                        $sent = self::Call($settings, 'messages', $message($template . '_v2', self::BodyValues($b, true)));
-                    } catch (RuntimeException $e) {
-                        // 132001: Meta has not approved the _v2 template (yet). Then the older one goes out.
-                        if (!str_contains($e->getMessage(), ' 132001 ')) {
-                            throw $e;
-                        }
-                        $priced = false;
-                    }
+        return array_values($receivers);
+    }
+
+    /** Sends queued messages of one booking. They share one PDF and one upload of it to Meta. */
+    private static function SendFiles(array $settings, array $b, array $files): array
+    {
+        // Makes a value once. If that fails, every message that needs it fails with the same error, without a new wait.
+        $once = static function (callable $make): callable {
+            $value = $error = null;
+            return static function () use ($make, &$value, &$error) {
+                if ($error !== null) {
+                    throw $error;
                 }
-                $sent ??= self::Call($settings, 'messages', $message($template, self::BodyValues($b, false)));
-                self::Record($b['ref'], $template, "sent $name " . ($sent['messages'][0]['id'] ?? ''));
-                $results[] = ['name' => $name, 'sent' => true];
-            } catch (Throwable $e) {
-                self::Record($b['ref'], $template, "FAILED $name: " . $e->getMessage());
-                $results[] = ['name' => $name, 'sent' => false];
+                try {
+                    return $value ??= $make();
+                } catch (Throwable $e) {
+                    throw $error = $e;
+                }
+            };
+        };
+        $pdf = $once(static fn(): string => self::Pdf($b));
+        $media = $once(static fn(): string => self::UploadPdf($settings, $pdf()));
+        $priced = true; // the _v2 templates also have the pricing, decoration and DJ
+        $results = [];
+        foreach ($files as $file) {
+            $result = BaithakMessageQueue::Send($file, static function (array $entry) use ($settings, $b, $pdf, $media, &$priced): string {
+                if ($entry['kind'] === 'slack') {
+                    BaithakSlack::Send($settings['slack_token'] ?? '', $entry['to'], $b, $entry['template'], $pdf());
+                    return '';
+                }
+                return self::SendTemplate($settings, $b, $entry, $media(), $priced);
+            });
+            if ($result !== null) {
+                $results[] = $result;
             }
         }
         return $results;
+    }
+
+    /** Uploads the PDF to Meta. Returns its media ID. */
+    private static function UploadPdf(array $settings, string $bytes): string
+    {
+        $pdf = tempnam(sys_get_temp_dir(), 'bkpdf');
+        try {
+            file_put_contents($pdf, $bytes);
+            return (string)self::Call($settings, 'media', [
+                'messaging_product' => 'whatsapp',
+                'type' => 'application/pdf',
+                'file' => new CURLFile($pdf, 'application/pdf', 'Baithak-booking.pdf'),
+            ])['id'];
+        } finally {
+            unlink($pdf);
+        }
+    }
+
+    /** Sends one WhatsApp message. Returns its ID. */
+    private static function SendTemplate(array $settings, array $b, array $entry, string $media, bool &$priced): string
+    {
+        $text = static fn(string $v): array => ['type' => 'text', 'text' => $v === '' ? '-' : $v];
+        $message = static fn(string $name, array $values): string => json_encode([
+            'messaging_product' => 'whatsapp',
+            'to' => '91' . $entry['to'],
+            'type' => 'template',
+            'template' => [
+                'name' => $name,
+                'language' => ['code' => 'en'],
+                'components' => [
+                    ['type' => 'header', 'parameters' => [['type' => 'document', 'document' => ['id' => $media, 'filename' => 'Baithak-booking.pdf']]]],
+                    ['type' => 'body', 'parameters' => array_map($text, $values)],
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR);
+        $sent = null;
+        if ($priced) {
+            try {
+                $sent = self::Call($settings, 'messages', $message($entry['template'] . '_v2', self::BodyValues($b, true)));
+            } catch (RuntimeException $e) {
+                // 132001: Meta has not approved the _v2 template (yet). Then the older one goes out.
+                if (!str_contains($e->getMessage(), ' 132001 ')) {
+                    throw $e;
+                }
+                $priced = false;
+            }
+        }
+        $sent ??= self::Call($settings, 'messages', $message($entry['template'], self::BodyValues($b, false)));
+        return (string)($sent['messages'][0]['id'] ?? '');
     }
 
     /** The values {{1}}, {{2}}... of the templates: 11 for _v2, 8 for the older ones. Meta refuses line breaks, tabs and long runs of spaces in them. */

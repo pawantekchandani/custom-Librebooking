@@ -11,6 +11,7 @@ require_once(ROOT_DIR . 'lib/WebService/WebServiceSecurity.php');
 require_once(ROOT_DIR . 'lib/WebService/ApiTokens.php');
 require_once(ROOT_DIR . 'lib/WebService/BaithakBookingRules.php');
 require_once(ROOT_DIR . 'lib/WebService/BaithakFiles.php');
+require_once(ROOT_DIR . 'lib/WebService/BaithakMessageQueue.php');
 require_once(ROOT_DIR . 'lib/WebService/BaithakWhatsApp.php');
 require_once(ROOT_DIR . 'lib/WebService/BaithakSlack.php');
 require_once(ROOT_DIR . 'lib/WebService/BaithakSheet.php');
