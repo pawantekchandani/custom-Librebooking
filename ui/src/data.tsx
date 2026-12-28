@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getBookings, getHalls, getSlots, type Booking, type Hall, type Slot } from './api'
 import { addDays, today } from './dates'
 
@@ -14,6 +14,8 @@ interface DataState {
   loading: boolean
   error: string
   refresh: () => Promise<void>
+  /** Shows a saved booking (or, with null, removes a cancelled one) at once, and loads the list again in the background. */
+  changed: (ref: string, saved: Booking | null) => void
   /** The main booking of a slot: the confirmed one, else the oldest tentative one. */
   find: (hallId: string, date: string, slot: Slot) => Booking | undefined
   /** Every booking of a slot, confirmed first, then tentative ones oldest first. */
@@ -29,20 +31,33 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  // Counts loads and saves. A load that started before the latest one has old data and is dropped.
+  const latest = useRef(0)
+
   const refresh = useCallback(async () => {
+    const mine = ++latest.current
     try {
       const from = addDays(today(), -30)
       const [h, s, b] = await Promise.all([getHalls(), getSlots(), getBookings(from, addDays(today(), WINDOW_DAYS))])
+      if (mine !== latest.current) return
       setHalls(h)
       setSlots(s)
       setBookings(b)
       setError('')
     } catch (e) {
-      setError((e as Error).message)
+      if (mine === latest.current) setError((e as Error).message)
     } finally {
       setLoading(false)
     }
   }, [])
+
+  const changed = useCallback((ref: string, saved: Booking | null) => {
+    setBookings((list) => {
+      const others = list.filter((b) => b.ref !== ref)
+      return saved ? [...others, { ...saved, hallName: halls.find((h) => h.id === saved.hallId)?.name ?? '' }] : others
+    })
+    void refresh()
+  }, [halls, refresh])
 
   useEffect(() => {
     refresh()
@@ -67,7 +82,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const activeHalls = useMemo(() => halls.filter((h) => h.statusId !== '0'), [halls])
 
   return (
-    <DataContext.Provider value={{ halls, activeHalls, slots, bookings, loading, error, refresh, find, findAll }}>
+    <DataContext.Provider value={{ halls, activeHalls, slots, bookings, loading, error, refresh, changed, find, findAll }}>
       {children}
     </DataContext.Provider>
   )

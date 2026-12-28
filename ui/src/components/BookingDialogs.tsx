@@ -350,7 +350,7 @@ function WhatsAppSend({ bookingRef }: { bookingRef: string }) {
 
 function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: { hall: Hall; date: string; slot: Slot; guests?: number; onClose: () => void }) {
   const session = useSession()
-  const { refresh, findAll } = useData()
+  const { changed, findAll } = useData()
   const toast = useToast()
   // Bookings already in this slot when the form opened (the list refreshes after saving).
   const [others] = useState(() => findAll(hall.id, date, slot))
@@ -388,15 +388,15 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     if (others.length && !askDouble) return setAskDouble(true)
     setBusy(true)
     try {
-      const { referenceNumber } = await createBooking({
+      const booking = await createBooking({
         hallId: hall.id, date, slot, customer: f.customer.trim(), phone: numbers[0], otherPhones: numbers.slice(1),
         guests, event: f.event, ...money.fields, payments, notes: f.notes.trim(), privateNotes: f.privateNotes.trim(),
       }, session, files.length > 0)
-      const failed = referenceNumber ? await uploadAll(referenceNumber, files) : files.map((x) => x.name)
+      const failed = await uploadAll(booking.ref, files)
       if (failed.length) window.alert(`The booking is saved, but these files did not upload: ${failed.join(', ')}. Open the booking and add them again.`)
       // Not awaited: the messages take about 10 seconds and the server finishes them even if the app is closed.
-      if (referenceNumber && files.length) void sendWhatsApp(referenceNumber).catch(() => window.alert('The booking is saved, but the WhatsApp message was not sent. Open the booking and press "Send on WhatsApp".'))
-      await refresh()
+      if (files.length) void sendWhatsApp(booking.ref).catch(() => window.alert('The booking is saved, but the WhatsApp message was not sent. Open the booking and press "Send on WhatsApp".'))
+      changed(booking.ref, booking)
       if (others.length) { setSaved(payments.length ? 'confirmed' : 'tentative'); setBusy(false); return }
       toast(payments.length ? 'Booking confirmed. Advance recorded.' : 'Saved as tentative. Record the advance to confirm it.')
       onClose()
@@ -468,7 +468,7 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
 
 function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking; onClose: () => void; onEdit: (b: Booking) => void }) {
   const session = useSession()
-  const { refresh } = useData()
+  const { changed } = useData()
   const toast = useToast()
   const [mode, setMode] = useState<'view' | 'pay' | 'delete'>('view')
   const [busy, setBusy] = useState(false)
@@ -493,9 +493,9 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
     }
     setBusy(true)
     try {
-      if (payment) await addPayments(b, payment)
-      else await deleteBooking(b.ref)
-      await refresh()
+      const saved = payment ? await addPayments(b, payment) : null
+      if (!payment) await deleteBooking(b.ref)
+      changed(b.ref, saved)
       toast(payment ? (b.status === 'tentative' ? 'Advance recorded. Booking confirmed.' : 'Payment added.') : b.status === 'tentative' ? 'Wrong entry deleted.' : 'Booking cancelled.')
       onClose()
     } catch (e) {
@@ -587,7 +587,7 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
 
 function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose: () => void }) {
   const session = useSession()
-  const { activeHalls, halls, slots, refresh } = useData()
+  const { activeHalls, halls, slots, changed } = useData()
   const toast = useToast()
   const [f, setF] = useState({
     hallId: b.hallId, date: b.date, start: b.start, customer: b.customer, guests: String(b.guests || ''),
@@ -625,14 +625,14 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
     if (f.reason.trim().length < 5) return setErr('Write the reason for this edit.')
     setBusy(true)
     try {
-      await editBooking(
+      const saved = await editBooking(
         b,
         { hallId: hall.id, date: f.date, start: slot.start, end: slot.end },
         { ...detailsOf(b), customer: f.customer.trim(), phone: numbers[0], otherPhones: numbers.slice(1), guests, event: f.event, ...money.fields, payments, notes: f.notes.trim(), privateNotes: f.privateNotes.trim() },
         session.name,
         f.reason.trim(),
       )
-      await refresh()
+      changed(b.ref, saved)
       toast('Booking updated. The edit and reason are saved in its history.')
       onClose()
     } catch (e) {

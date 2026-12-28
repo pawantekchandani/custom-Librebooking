@@ -578,18 +578,29 @@ export async function openFile(ref: string, file: BookingFile) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
+/** A booking as it was just saved, so the screen can show it before the list is loaded again. DataProvider fills in the hall name. */
+function savedBooking(ref: string, place: Placement, title: string, description: string, bookedBy: string, userId: string): Booking {
+  return toBooking({
+    referenceNumber: ref, startDate: `${place.date}T${place.start}:00+05:30`, endDate: `${place.date}T${place.end}:00+05:30`,
+    firstName: bookedBy, lastName: '', resourceName: '', resourceId: place.hallId, title, description, requiresApproval: false, userId,
+  })
+}
+
 /** filesToFollow holds back the WhatsApp message, so that it can be sent after the files are uploaded. */
-export async function createBooking(b: NewBooking, session: Session, filesToFollow = false) {
-  return request<{ referenceNumber: string }>('POST', '/Reservations/', {
+export async function createBooking(b: NewBooking, session: Session, filesToFollow = false): Promise<Booking> {
+  const title = `${b.event} - ${b.customer}`
+  const description = buildDescription({ ...b, createdBy: session.name, createdAt: nowStamp(), edits: [] })
+  const { referenceNumber } = await request<{ referenceNumber: string }>('POST', '/Reservations/', {
     resourceId: Number(b.hallId),
     startDateTime: `${b.date}T${b.slot.start}:00${TZ_OFFSET}`,
     endDateTime: `${b.date}T${b.slot.end}:00${TZ_OFFSET}`,
-    title: `${b.event} - ${b.customer}`,
-    description: buildDescription({ ...b, createdBy: session.name, createdAt: nowStamp(), edits: [] }),
+    title,
+    description,
     userId: Number(session.userId),
     termsAccepted: true,
     allowParticipation: false,
   }, session, filesToFollow ? { 'X-Baithak-Send-Later': '1' } : {})
+  return savedBooking(referenceNumber, { hallId: b.hallId, date: b.date, start: b.slot.start, end: b.slot.end }, title, description, session.name, session.userId)
 }
 
 /** Sends the booking on WhatsApp to the customer and the staff. The server sends the ones with `retry` again by itself. */
@@ -606,17 +617,20 @@ export interface Placement {
 }
 
 /** Writes a booking back. Keeps the original owner, so "booked by" never changes. */
-export async function saveBooking(b: Booking, place: Placement, details: BookingDetails) {
-  return request('POST', `/Reservations/${b.ref}?updateScope=this`, {
+export async function saveBooking(b: Booking, place: Placement, details: BookingDetails): Promise<Booking> {
+  const title = `${details.event} - ${details.customer}`
+  const description = buildDescription(details)
+  await request('POST', `/Reservations/${b.ref}?updateScope=this`, {
     resourceId: Number(place.hallId),
     startDateTime: `${place.date}T${place.start}:00${TZ_OFFSET}`,
     endDateTime: `${place.date}T${place.end}:00${TZ_OFFSET}`,
-    title: `${details.event} - ${details.customer}`,
-    description: buildDescription(details),
+    title,
+    description,
     userId: Number(b.bookedById),
     termsAccepted: true,
     allowParticipation: false,
   })
+  return savedBooking(b.ref, place, title, description, b.bookedBy, b.bookedById)
 }
 
 const placementOf = (b: Booking): Placement => ({ hallId: b.hallId, date: b.date, start: b.start, end: b.end })

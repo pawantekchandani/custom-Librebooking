@@ -11,6 +11,11 @@ Header set Cache-Control "no-cache"
 </Files>
 </IfModule>
 
+# The API replies are JSON. The booking list is about 10 times smaller when compressed, which matters on mobile internet.
+<IfModule mod_deflate.c>
+AddOutputFilterByType DEFLATE application/json
+</IfModule>
+
 RewriteEngine On
 # Pass the Authorization header to PHP, for API tokens sent as "Authorization: Bearer bk_..."
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
