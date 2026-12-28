@@ -46,6 +46,7 @@ class ReservationWriteWebService
         $result = $this->controller->Create($request, $this->server->GetSession());
 
         if ($result->WasSuccessful()) {
+            BaithakSaveLog::Saved((string)$result->CreatedReferenceNumber());
             Log::Debug(
                 'ReservationWriteWebService.Create() - Reservation Created. ReferenceNumber=%s',
                 $result->CreatedReferenceNumber()
@@ -98,6 +99,7 @@ class ReservationWriteWebService
         $result = $this->controller->Update($request, $this->server->GetSession(), $referenceNumber, $updateScope);
 
         if ($result->WasSuccessful()) {
+            BaithakSaveLog::Saved((string)$referenceNumber);
             Log::Debug(
                 'ReservationWriteWebService.Update() - Reservation Updated. ReferenceNumber=%s',
                 $result->CreatedReferenceNumber()
@@ -217,6 +219,7 @@ class ReservationWriteWebService
         $result = $this->controller->Delete($this->server->GetSession(), $referenceNumber, $updateScope);
 
         if ($result->WasSuccessful()) {
+            BaithakSaveLog::Saved((string)$referenceNumber);
             Log::Debug(
                 'ReservationWriteWebService.Delete() - Reservation Deleted. ReferenceNumber=%s',
                 $result->CreatedReferenceNumber()

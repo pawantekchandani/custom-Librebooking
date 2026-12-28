@@ -61,6 +61,7 @@ RegisterBaithakFiles($server, $registry);
 RegisterBaithakReportPdf($server, $registry);
 RegisterBaithakWhatsApp($server, $registry);
 RegisterBaithakStaffNumbers($server, $registry);
+RegisterBaithakSaveLog($server, $registry);
 
 $app->hook('slim.before.dispatch', function () use ($app, $server, $registry) {
     if (!Configuration::Instance()->GetKey(ConfigKeys::API_ENABLED, new BooleanConverter())) {
@@ -168,6 +169,14 @@ function RegisterBaithakStaffNumbers(SlimServer $server, SlimWebServiceRegistry 
     $category->AddAdminGet('/', [$webService, 'Get'], 'BaithakStaffNumbers');
     $category->AddAdminPost('/', [$webService, 'Save'], 'BaithakSaveStaffNumbers');
     $category->AddAdminGet('/slack', [$webService, 'SlackMembers'], 'BaithakSlackMembers');
+    $registry->AddCategory($category);
+}
+
+function RegisterBaithakSaveLog(SlimServer $server, SlimWebServiceRegistry $registry)
+{
+    $webService = new BaithakSaveLogWebService($server);
+    $category = new SlimWebServiceRegistryCategory('BaithakSaveLog');
+    $category->AddSecurePost('/:referenceNumber', [$webService, 'Add'], 'BaithakAddSaveLog');
     $registry->AddCategory($category);
 }
 

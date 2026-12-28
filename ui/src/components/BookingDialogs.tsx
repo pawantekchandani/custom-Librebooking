@@ -1,5 +1,5 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { DEFAULT_DECO, FILE_TYPES, MAX_PHONES, NO_DJ, PAY_MODES, addPayments, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, openFile, sendWhatsApp, uploadFile, type AddOnMode, type Booking, type BookingFile, type Hall, type PayMode, type Payment, type PricingMode, type Slot } from '../api'
+import { DEFAULT_DECO, FILE_TYPES, MAX_PHONES, NO_DJ, PAY_MODES, addPayments, createBooking, deleteBooking, deleteFile, detailsOf, editBooking, fileError, getFiles, logSave, openFile, saveClick, sendWhatsApp, uploadFile, type AddOnMode, type Booking, type BookingFile, type Hall, type PayMode, type Payment, type PricingMode, type Slot } from '../api'
 import { canApprove, canEdit, useSession } from '../auth'
 import { useData } from '../data'
 import { fmtLong, fmtMedium, fmtMoney, fmtStamp, fmtTime, today } from '../dates'
@@ -387,15 +387,17 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
     if (wordCount(f.privateNotes) > MAX_NOTE_WORDS) return setErr(`Internal/Private notes can have at most ${MAX_NOTE_WORDS} words.`)
     if (others.length && !askDouble) return setAskDouble(true)
     setBusy(true)
+    const click = saveClick('new')
     try {
       const booking = await createBooking({
         hallId: hall.id, date, slot, customer: f.customer.trim(), phone: numbers[0], otherPhones: numbers.slice(1),
         guests, event: f.event, ...money.fields, payments, notes: f.notes.trim(), privateNotes: f.privateNotes.trim(),
-      }, session, files.length > 0)
+      }, session, click, files.length > 0)
       const failed = await uploadAll(booking.ref, files)
       if (failed.length) window.alert(`The booking is saved, but these files did not upload: ${failed.join(', ')}. Open the booking and add them again.`)
       // Not awaited: the messages take about 10 seconds and the server finishes them even if the app is closed.
       if (files.length) void sendWhatsApp(booking.ref).catch(() => window.alert('The booking is saved, but the WhatsApp message was not sent. Open the booking and press "Send on WhatsApp".'))
+      logSave(click, booking.ref, files.length)
       changed(booking.ref, booking)
       if (others.length) { setSaved(payments.length ? 'confirmed' : 'tentative'); setBusy(false); return }
       toast(payments.length ? 'Booking confirmed. Advance recorded.' : 'Saved as tentative. Record the advance to confirm it.')
@@ -492,9 +494,11 @@ function BookingDetailDialog({ booking: b, onClose, onEdit }: { booking: Booking
       if (b.total > 0 && b.advance + rowsTotal(pay) > b.total) return setErr(`The advance would be more than the total amount of ${fmtMoney(b.total)}.`)
     }
     setBusy(true)
+    const click = saveClick(payment ? 'payment' : 'cancel')
     try {
-      const saved = payment ? await addPayments(b, payment) : null
-      if (!payment) await deleteBooking(b.ref)
+      const saved = payment ? await addPayments(b, payment, click) : null
+      if (!payment) await deleteBooking(b.ref, click)
+      logSave(click, b.ref)
       changed(b.ref, saved)
       toast(payment ? (b.status === 'tentative' ? 'Advance recorded. Booking confirmed.' : 'Payment added.') : b.status === 'tentative' ? 'Wrong entry deleted.' : 'Booking cancelled.')
       onClose()
@@ -624,6 +628,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
     if (wordCount(f.privateNotes) > MAX_NOTE_WORDS) return setErr(`Internal/Private notes can have at most ${MAX_NOTE_WORDS} words.`)
     if (f.reason.trim().length < 5) return setErr('Write the reason for this edit.')
     setBusy(true)
+    const click = saveClick('edit')
     try {
       const saved = await editBooking(
         b,
@@ -631,7 +636,9 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
         { ...detailsOf(b), customer: f.customer.trim(), phone: numbers[0], otherPhones: numbers.slice(1), guests, event: f.event, ...money.fields, payments, notes: f.notes.trim(), privateNotes: f.privateNotes.trim() },
         session.name,
         f.reason.trim(),
+        click,
       )
+      logSave(click, b.ref)
       changed(b.ref, saved)
       toast('Booking updated. The edit and reason are saved in its history.')
       onClose()

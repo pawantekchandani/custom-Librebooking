@@ -578,6 +578,29 @@ export async function openFile(ref: string, file: BookingFile) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
+/** One press of a save button. The server and the app log its times (BaithakSaveLog.php). */
+export interface SaveClick {
+  kind: 'new' | 'edit' | 'payment' | 'cancel'
+  at: number // the user's clock
+  start: number // performance.now(), for the waiting times
+  reply: number // milliseconds until the server's reply
+}
+
+export const saveClick = (kind: SaveClick['kind']): SaveClick => ({ kind, at: Date.now(), start: performance.now(), reply: 0 })
+
+/** A save request that carries the click time and measures the wait for the reply. */
+async function timed<T>(click: SaveClick, method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
+  const data = await request<T>(method, path, body, loadSession(), { 'X-Baithak-Save': `${click.kind};${click.at}`, ...extra })
+  click.reply = Math.round(performance.now() - click.start)
+  return data
+}
+
+/** Reports the waiting times when the form closes. The user does not wait for this, and a failure does not matter. */
+export function logSave(click: SaveClick, ref: string, files = 0) {
+  const closed = Math.round(performance.now() - click.start)
+  void request('POST', `/BaithakSaveLog/${ref}`, { kind: click.kind, clicked: click.at, reply: click.reply, closed, files }).catch(() => {})
+}
+
 /** A booking as it was just saved, so the screen can show it before the list is loaded again. DataProvider fills in the hall name. */
 function savedBooking(ref: string, place: Placement, title: string, description: string, bookedBy: string, userId: string): Booking {
   return toBooking({
@@ -587,10 +610,10 @@ function savedBooking(ref: string, place: Placement, title: string, description:
 }
 
 /** filesToFollow holds back the WhatsApp message, so that it can be sent after the files are uploaded. */
-export async function createBooking(b: NewBooking, session: Session, filesToFollow = false): Promise<Booking> {
+export async function createBooking(b: NewBooking, session: Session, click: SaveClick, filesToFollow = false): Promise<Booking> {
   const title = `${b.event} - ${b.customer}`
   const description = buildDescription({ ...b, createdBy: session.name, createdAt: nowStamp(), edits: [] })
-  const { referenceNumber } = await request<{ referenceNumber: string }>('POST', '/Reservations/', {
+  const { referenceNumber } = await timed<{ referenceNumber: string }>(click, 'POST', '/Reservations/', {
     resourceId: Number(b.hallId),
     startDateTime: `${b.date}T${b.slot.start}:00${TZ_OFFSET}`,
     endDateTime: `${b.date}T${b.slot.end}:00${TZ_OFFSET}`,
@@ -599,7 +622,7 @@ export async function createBooking(b: NewBooking, session: Session, filesToFoll
     userId: Number(session.userId),
     termsAccepted: true,
     allowParticipation: false,
-  }, session, filesToFollow ? { 'X-Baithak-Send-Later': '1' } : {})
+  }, filesToFollow ? { 'X-Baithak-Send-Later': '1' } : {})
   return savedBooking(referenceNumber, { hallId: b.hallId, date: b.date, start: b.slot.start, end: b.slot.end }, title, description, session.name, session.userId)
 }
 
@@ -617,10 +640,10 @@ export interface Placement {
 }
 
 /** Writes a booking back. Keeps the original owner, so "booked by" never changes. */
-export async function saveBooking(b: Booking, place: Placement, details: BookingDetails): Promise<Booking> {
+export async function saveBooking(b: Booking, place: Placement, details: BookingDetails, click: SaveClick): Promise<Booking> {
   const title = `${details.event} - ${details.customer}`
   const description = buildDescription(details)
-  await request('POST', `/Reservations/${b.ref}?updateScope=this`, {
+  await timed(click, 'POST', `/Reservations/${b.ref}?updateScope=this`, {
     resourceId: Number(place.hallId),
     startDateTime: `${place.date}T${place.start}:00${TZ_OFFSET}`,
     endDateTime: `${place.date}T${place.end}:00${TZ_OFFSET}`,
@@ -640,22 +663,22 @@ export const detailsOf = (b: Booking): BookingDetails => ({
 })
 
 /** Adds advance payments (one or more parts). Any total above zero makes the booking confirmed. */
-export function addPayments(b: Booking, p: Payment[]) {
-  return saveBooking(b, placementOf(b), { ...detailsOf(b), payments: [...b.payments, ...p] })
+export function addPayments(b: Booking, p: Payment[], click: SaveClick) {
+  return saveBooking(b, placementOf(b), { ...detailsOf(b), payments: [...b.payments, ...p] }, click)
 }
 
 /** Full edit by a supervisor or admin. The reason is logged with who made the change and when. */
-export function editBooking(b: Booking, place: Placement, details: Omit<BookingDetails, 'createdBy' | 'createdAt' | 'edits'>, by: string, reason: string) {
+export function editBooking(b: Booking, place: Placement, details: Omit<BookingDetails, 'createdBy' | 'createdAt' | 'edits'>, by: string, reason: string, click: SaveClick) {
   return saveBooking(b, place, {
     ...details,
     createdBy: b.createdBy,
     createdAt: b.createdAt,
     edits: [...b.edits, { at: nowStamp(), by, reason }],
-  })
+  }, click)
 }
 
-export function deleteBooking(ref: string) {
-  return request('DELETE', `/Reservations/${ref}`)
+export function deleteBooking(ref: string, click: SaveClick) {
+  return timed(click, 'DELETE', `/Reservations/${ref}`)
 }
 
 // ---------- Staff ----------
