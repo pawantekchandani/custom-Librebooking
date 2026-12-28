@@ -390,7 +390,8 @@ function NewBookingDialog({ hall, date, slot, guests: initialGuests, onClose }: 
       }, session, files.length > 0)
       const failed = referenceNumber ? await uploadAll(referenceNumber, files) : files.map((x) => x.name)
       if (failed.length) window.alert(`The booking is saved, but these files did not upload: ${failed.join(', ')}. Open the booking and add them again.`)
-      if (referenceNumber && files.length) await sendWhatsApp(referenceNumber).catch(() => window.alert('The booking is saved, but the WhatsApp message was not sent. Open the booking and press "Send on WhatsApp".'))
+      // Not awaited: the messages take about 10 seconds and the server finishes them even if the app is closed.
+      if (referenceNumber && files.length) void sendWhatsApp(referenceNumber).catch(() => window.alert('The booking is saved, but the WhatsApp message was not sent. Open the booking and press "Send on WhatsApp".'))
       await refresh()
       if (others.length) { setSaved(payments.length ? 'confirmed' : 'tentative'); setBusy(false); return }
       toast(payments.length ? 'Booking confirmed. Advance recorded.' : 'Saved as tentative. Record the advance to confirm it.')
