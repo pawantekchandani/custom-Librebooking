@@ -603,7 +603,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
   const oldAmount = b.pricing ? 0 : b.amount
   const money = priced(price, f.guests, oldAmount)
   const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'' | 'internal' | 'customer'>('')
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setErr('') }
   const hallList = activeHalls.some((h) => h.id === b.hallId) ? activeHalls : [...activeHalls, ...halls.filter((h) => h.id === b.hallId)]
   const hall = hallList.find((h) => h.id === f.hallId)
@@ -612,6 +612,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    const internal = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value !== 'customer'
     const guests = Number(f.guests)
     if (!hall || !slot) return setErr('Pick a hall and a slot.')
     if (!f.date) return setErr('Pick the event date.')
@@ -627,7 +628,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
     if (wordCount(f.notes) > MAX_NOTE_WORDS) return setErr(`Notes can have at most ${MAX_NOTE_WORDS} words.`)
     if (wordCount(f.privateNotes) > MAX_NOTE_WORDS) return setErr(`Internal/Private notes can have at most ${MAX_NOTE_WORDS} words.`)
     if (f.reason.trim().length < 5) return setErr('Write the reason for this edit.')
-    setBusy(true)
+    setBusy(internal ? 'internal' : 'customer')
     const click = saveClick('edit')
     try {
       const saved = await editBooking(
@@ -637,6 +638,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
         session.name,
         f.reason.trim(),
         click,
+        internal,
       )
       logSave(click, b.ref)
       changed(b.ref, saved)
@@ -644,7 +646,7 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
       onClose()
     } catch (e) {
       setErr((e as Error).message)
-      setBusy(false)
+      setBusy('')
     }
   }
 
@@ -656,7 +658,9 @@ function EditBookingDialog({ booking: b, onClose }: { booking: Booking; onClose:
       footer={
         <>
           <button className="btn" type="button" onClick={onClose}>Cancel</button>
-          <button className="btn primary" type="submit" form="edit-booking" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+          {/* First in the form, so the Enter key never sends a message to the customer. */}
+          <button className="btn" type="submit" form="edit-booking" value="internal" disabled={!!busy}>{busy === 'internal' ? 'Saving…' : 'Internal Update'}</button>
+          <button className="btn primary" type="submit" form="edit-booking" value="customer" disabled={!!busy}>{busy === 'customer' ? 'Saving…' : 'Update to Customer'}</button>
         </>
       }
     >

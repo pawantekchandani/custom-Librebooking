@@ -5,7 +5,7 @@
  *
  * - Each message goes to every customer number of the booking (up to 5) and to the staff numbers that the admin saves in the app.
  * - booking_details goes out on every new booking.
- * - booking_updated goes out every time an edit or a payment is saved.
+ * - booking_updated goes out every time an edit or a payment is saved. An "Internal Update" sends it to the staff only.
  * - The _v2 template of each is used as soon as Meta has approved it. Until then the older one goes out.
  * Both carry a PDF with all booking details, the full Notes and the photos and PDF files of the booking.
  * A new booking with files waits until the app has uploaded them. If the app stops before that,
@@ -195,7 +195,7 @@ class BaithakWhatsApp
             }
             return;
         }
-        self::$queued = [$ref, 'booking_details'];
+        self::$queued = [$ref, 'booking_details', true];
     }
 
     private static function PendingDir(): string
@@ -240,7 +240,9 @@ class BaithakWhatsApp
     /** Call after a booking is updated. */
     public static function Updated(string $ref): void
     {
-        self::$queued = [$ref, 'booking_updated'];
+        // The app sends this header for "Internal Update". The customer then gets no message.
+        $toCustomer = ($_SERVER['HTTP_X_BAITHAK_INTERNAL'] ?? '') !== '1';
+        self::$queued = [$ref, 'booking_updated', $toCustomer];
     }
 
     /** Sends the queued message. Runs after the response has gone out, so saving a booking stays fast. */
@@ -249,7 +251,7 @@ class BaithakWhatsApp
         if (self::$queued === null) {
             return;
         }
-        [$ref, $template] = self::$queued;
+        [$ref, $template, $toCustomer] = self::$queued;
         self::$queued = null;
         $settings = self::Settings();
         if ($settings === null) {
@@ -262,11 +264,11 @@ class BaithakWhatsApp
         }
         ignore_user_abort(true);
         set_time_limit(180);
-        self::Deliver($settings, $ref, $template);
+        self::Deliver($settings, $ref, $template, $toCustomer);
     }
 
     /** Queues the message for every receiver and sends it, WhatsApp first, then Slack. A failure in one does not stop the others. */
-    private static function Deliver(array $settings, string $ref, string $template): array
+    private static function Deliver(array $settings, string $ref, string $template, bool $toCustomer = true): array
     {
         $b = self::Load($ref);
         if ($b === null) {
@@ -274,7 +276,7 @@ class BaithakWhatsApp
             return [['name' => 'WhatsApp', 'sent' => false, 'retry' => false]];
         }
         $results = [];
-        $receivers = self::Receivers($b, $template, $results);
+        $receivers = self::Receivers($b, $template, $toCustomer, $results);
         if (($settings['slack_token'] ?? '') !== '') {
             array_push($receivers, ...BaithakSlack::Receivers(self::Staff()));
         }
@@ -311,12 +313,12 @@ class BaithakWhatsApp
     }
 
     /** The WhatsApp receivers. A number that is not valid goes to $results and is not tried again. */
-    private static function Receivers(array $b, string $template, array &$results): array
+    private static function Receivers(array $b, string $template, bool $toCustomer, array &$results): array
     {
         // Keyed by number, so a number gets only one copy. The customer is first.
         $receivers = [];
         $customers = [];
-        foreach ($b['phones'] as $i => $number) {
+        foreach ($toCustomer ? $b['phones'] : [] as $i => $number) {
             $customers[] = ['name' => $i === 0 ? 'customer' : 'customer number ' . ($i + 1), 'phone' => $number];
         }
         foreach (array_merge($customers, self::Staff()) as $i => $person) {

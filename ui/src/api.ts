@@ -639,8 +639,8 @@ export interface Placement {
   end: string
 }
 
-/** Writes a booking back. Keeps the original owner, so "booked by" never changes. */
-export async function saveBooking(b: Booking, place: Placement, details: BookingDetails, click: SaveClick): Promise<Booking> {
+/** Writes a booking back. Keeps the original owner, so "booked by" never changes. With internal, the customer gets no WhatsApp message. */
+export async function saveBooking(b: Booking, place: Placement, details: BookingDetails, click: SaveClick, internal = false): Promise<Booking> {
   const title = `${details.event} - ${details.customer}`
   const description = buildDescription(details)
   await timed(click, 'POST', `/Reservations/${b.ref}?updateScope=this`, {
@@ -652,7 +652,7 @@ export async function saveBooking(b: Booking, place: Placement, details: Booking
     userId: Number(b.bookedById),
     termsAccepted: true,
     allowParticipation: false,
-  })
+  }, internal ? { 'X-Baithak-Internal': '1' } : {})
   return savedBooking(b.ref, place, title, description, b.bookedBy, b.bookedById)
 }
 
@@ -668,13 +668,13 @@ export function addPayments(b: Booking, p: Payment[], click: SaveClick) {
 }
 
 /** Full edit by a supervisor or admin. The reason is logged with who made the change and when. */
-export function editBooking(b: Booking, place: Placement, details: Omit<BookingDetails, 'createdBy' | 'createdAt' | 'edits'>, by: string, reason: string, click: SaveClick) {
+export function editBooking(b: Booking, place: Placement, details: Omit<BookingDetails, 'createdBy' | 'createdAt' | 'edits'>, by: string, reason: string, click: SaveClick, internal: boolean) {
   return saveBooking(b, place, {
     ...details,
     createdBy: b.createdBy,
     createdAt: b.createdAt,
     edits: [...b.edits, { at: nowStamp(), by, reason }],
-  }, click)
+  }, click, internal)
 }
 
 export function deleteBooking(ref: string, click: SaveClick) {
