@@ -139,6 +139,8 @@ class PreReservationFactory implements IPreReservationFactory
 
     private function CreateAddService(ReservationValidationRuleProcessor $ruleProcessor, UserSession $userSession)
     {
+        // Only new bookings: staff add payments to a booking after the party has started or is over.
+        $ruleProcessor->PushRule(new AdminExcludedRule(new ReservationStartTimeRule($this->scheduleRepository), $userSession, $this->userRepository));
         $ruleProcessor->PushRule(new CurrentUserCanReserveForUserRule($userSession, PluginManager::Instance()->LoadAuthorization()));
         $ruleProcessor->AddRule(new TermsOfServiceRule(new TermsOfServiceRepository()));
         $ruleProcessor->AddRule(new AdminExcludedRule(new ResourceMinimumNoticeRuleAdd($userSession), $userSession, $this->userRepository));
@@ -173,7 +175,6 @@ class PreReservationFactory implements IPreReservationFactory
         $rules = [];
         $rules[] = new ReservationDateTimeRule();
         $rules[] = new ReservationBasicInfoRule();
-        $rules[] = new AdminExcludedRule(new ReservationStartTimeRule($this->scheduleRepository), $userSession, $this->userRepository);
         $rules[] = new AdminExcludedRule(new PermissionValidationRule(new PermissionServiceFactory()), $userSession, $this->userRepository);
         $rules[] = new AdminExcludedRule(new ResourceMaximumNoticeRule($userSession), $userSession, $this->userRepository);
         $rules[] = new AdminExcludedRule(new ResourceParticipationRule(), $userSession, $this->userRepository);
