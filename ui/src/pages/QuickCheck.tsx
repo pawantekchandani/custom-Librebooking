@@ -34,7 +34,7 @@ export function QuickCheck() {
       <div className="card qc-search">
         <div className="field qc-date">
           <label htmlFor="qd">Event date</label>
-          <DateInput id="qd" value={date} min={today()} onChange={(e) => e.target.value && setDate(e.target.value)} style={{ height: 56, fontSize: 20 }} />
+          <DateInput id="qd" value={date} min={addDays(today(), -30)} onChange={(e) => e.target.value && setDate(e.target.value)} style={{ height: 56, fontSize: 20 }} />
         </div>
         <div className="qc-count">
           <div className="muted">{fmtLong(date)}</div>
